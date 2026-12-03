@@ -1,5 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Midway.Client/Midway.Client.csproj" />
+    <Project Path="src/Midway.Server/Midway.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Midway.Tests/Midway.Tests.csproj" />
   </Folder>
 </Solution>
