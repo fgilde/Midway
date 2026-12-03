@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/node_modules
+web/dist
+src/Midway.Server/wwwroot
+data
+TestResults
+.git
+.vs
+.idea
+docs

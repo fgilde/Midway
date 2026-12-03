@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breakpoints · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/breakpoints.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/breakpoints.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html" class="active">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="breakpoints">Breakpoints<a class="headerlink" href="#breakpoints" title="Permanent link">#</a></h1>
+<p>A breakpoint holds an exchange until you decide: send it on unchanged, send it on edited, answer it yourself, or drop it. Like a debugger, but for HTTP.</p>
+<h2 id="setting-breakpoints">Setting breakpoints<a class="headerlink" href="#setting-breakpoints" title="Permanent link">#</a></h2>
+<p><strong>With a rule</strong> — a <code>breakpoint</code> action pauses everything the condition matches:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;PUT /cart/**&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;breakpoint&quot;, &quot;on&quot;: &quot;both&quot; } ] }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>on</code></th>
+<th>pauses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>request</code> (default)</td>
+<td>before the request goes upstream — edit method, URL, headers, body</td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td>when the response is back, before the client gets it — edit status, headers, body</td>
+</tr>
+<tr>
+<td><code>both</code></td>
+<td>both times</td>
+</tr>
+</tbody>
+</table>
+<p>In the UI: add a rule with a breakpoint action in the <strong>Rules</strong> tab, or use <strong>Create rule</strong> on any exchange.</p>
+<p><strong>Break all</strong> (top bar, or the setting <code>breakAll</code>) pauses every request on the request side — handy for "stop the world, what is going on?". In Aspire the dashboard commands <strong>Pause all requests</strong> / <strong>Resume all requests</strong> do the same.</p>
+<h2 id="what-happens-while-paused">What happens while paused<a class="headerlink" href="#what-happens-while-paused" title="Permanent link">#</a></h2>
+<ul>
+<li>The exchange appears with state <code>pausedRequest</code> or <code>pausedResponse</code>, and the UI shows an editor for it. The <strong>Paused</strong> quick filter shows all of them.</li>
+<li>The client keeps waiting — its connection stays open.</li>
+<li>You decide:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>decision</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Continue</strong></td>
+<td>go on, with your edits if you made any</td>
+</tr>
+<tr>
+<td><strong>Mock</strong></td>
+<td>answer the client with your own status, headers and body; upstream is not called (request side)</td>
+</tr>
+<tr>
+<td><strong>Abort</strong></td>
+<td>drop the connection; the exchange ends as <code>aborted</code></td>
+</tr>
+<tr>
+<td><strong>Resume all</strong></td>
+<td>continue every paused exchange unchanged</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Timeout</strong>: after <code>breakpointTimeoutSeconds</code> (default <strong>120</strong>) a paused exchange continues unchanged, and the exchange notes that. <code>0</code> waits forever.</li>
+</ul>
+<h2 id="from-the-api-and-from-tests">From the API and from tests<a class="headerlink" href="#from-the-api-and-from-tests" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">curl -s http://localhost:4180/api/paused                    # what is paused (full detail)
+
+curl -X POST http://localhost:4180/api/paused/42/resume -H &quot;Content-Type: application/json&quot; \
+     -d '{&quot;action&quot;:&quot;continue&quot;,&quot;request&quot;:{&quot;headers&quot;:[[&quot;X-Debug&quot;,&quot;1&quot;]],&quot;body&quot;:&quot;{\&quot;qty\&quot;:3}&quot;}}'
+
+curl -X POST http://localhost:4180/api/paused/43/resume -H &quot;Content-Type: application/json&quot; \
+     -d '{&quot;action&quot;:&quot;mock&quot;,&quot;response&quot;:{&quot;status&quot;:503,&quot;body&quot;:&quot;down for maintenance&quot;}}'
+
+curl -X POST http://localhost:4180/api/paused/resume-all
+</code></pre>
+<p>The resume body:</p>
+<pre><code class="language-json">{ &quot;action&quot;: &quot;continue&quot; | &quot;abort&quot; | &quot;mock&quot;,
+  &quot;request&quot;:  { &quot;method&quot;: &quot;PUT&quot;, &quot;url&quot;: &quot;http://…&quot;, &quot;headers&quot;: [[&quot;name&quot;,&quot;value&quot;]], &quot;body&quot;: &quot;text&quot; },
+  &quot;response&quot;: { &quot;status&quot;: 202, &quot;headers&quot;: [[&quot;name&quot;,&quot;value&quot;]], &quot;body&quot;: &quot;text&quot; } }
+</code></pre>
+<p>All parts are optional; leave out what you do not change. <code>headers</code> replaces the whole header list. Bodies are UTF-8 text.</p>
+<p>In C# (<a href="testing.html">Testing</a>):</p>
+<pre><code class="language-csharp">await using var _ = await midway.BreakAsync(&quot;path:/pause&quot;, BreakOn.Response);
+
+var call = http.GetAsync(&quot;/pause&quot;);                               // will hang at the breakpoint
+var paused = await midway.WaitForPausedAsync(&quot;path:/pause&quot;);
+Assert.Equal(ExchangeStates.PausedResponse, paused.State);
+
+await midway.ResumeAsync(paused.Id, new ResumeRequest
+{
+    Response = new ResponseEdit { Status = 202, Body = &quot;edited&quot; },
+});
+var response = await call;                                        // 202 &quot;edited&quot;
+</code></pre>
+<p><code>ContinueAsync(id)</code>, <code>AbortAsync(id)</code> and <code>ContinueAllAsync()</code> are shortcuts.</p>
+<h2 id="breakpoints-and-client-timeouts">Breakpoints and client timeouts<a class="headerlink" href="#breakpoints-and-client-timeouts" title="Permanent link">#</a></h2>
+<p>The client does not know it is paused. If you hold a request longer than the client waits, it gives up — and resilient clients <strong>retry</strong>. Midway marks a request as a retry (<code>retryOf</code>) when the same listener, method, URL and body arrive within 60 seconds after an attempt that failed, was aborted, answered 5xx or is still paused; the UI groups the retries under the first attempt.</p>
+<p>To debug in peace, give the client more time, or set <code>breakpointTimeoutSeconds</code> below the client's timeout so a forgotten pause continues on its own. For Aspire's standard resilience handler (10 s per attempt) the exact settings are in <a href="aspire.html#breakpoints-and-aspire-resilience">.NET Aspire</a>.</p>
+<nav class="pager"><a href="rules.html"><small>Previous</small>Rules</a><a class="next" href="https.html"><small>Next</small>HTTPS &amp; forward proxy</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

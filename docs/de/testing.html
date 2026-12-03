@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tests · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../testing.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../testing.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html" class="active">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">#</a></h1>
+<p><code>Midway.Client</code> steuert ein laufendes Midway aus .NET-Code. In Integrationstests kannst du damit auf Requests zwischen deinen Diensten <strong>warten</strong>, sie <strong>prüfen</strong> und <strong>Mocks, Verzögerungen, Fehler und Breakpoints</strong> hinzufügen, die wieder verschwinden, wenn der Test fertig ist.</p>
+<pre><code class="language-bash">dotnet add package Midway.Client
+</code></pre>
+<pre><code class="language-csharp">using Midway.Client;
+
+using var midway = new MidwayClient(new Uri(&quot;http://localhost:4180&quot;));            // ohne Anmeldung
+using var locked = new MidwayClient(new Uri(&quot;http://midway:8080&quot;), &quot;my-api-key&quot;); // MIDWAY_API_KEY gesetzt
+</code></pre>
+<p>Das Paket enthält außerdem die <a href="filters.html">Ausdruckssprache</a> (<code>MidwayExpression.Parse</code>), die Modelle und den <a href="rules.html#regeln-im-code">Regel-Builder</a>.</p>
+<h2 id="mit-net-aspire">Mit .NET Aspire<a class="headerlink" href="#mit-net-aspire" title="Permanent link">#</a></h2>
+<p><code>Aspire.Hosting.Testing</code> startet den ganzen App-Host; <code>CreateMidwayClientAsync</code> (aus <code>Nextended.Aspire.Hosting.Midway</code>) findet die Midway-Ressource, wartet, bis sie gesund ist, und reicht den API-Key durch – auch den, den der App-Host erzeugt, wenn eine Anmeldung konfiguriert ist.</p>
+<pre><code class="language-csharp">using Aspire.Hosting.Testing;
+using Midway.Client;
+using Nextended.Aspire.Hosting.Midway;
+
+public sealed class ShopFixture : IAsyncLifetime
+{
+    public DistributedApplication App { get; private set; } = null!;
+    public MidwayClient Midway { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        var appHost = await DistributedApplicationTestingBuilder.CreateAsync&lt;Projects.Shop_AppHost&gt;();
+        App = await appHost.BuildAsync();
+        await App.StartAsync();
+        Midway = await App.CreateMidwayClientAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        Midway.Dispose();
+        await App.DisposeAsync();
+    }
+}
+
+public class CheckoutTests(ShopFixture shop) : IClassFixture&lt;ShopFixture&gt;
+{
+    [Fact]
+    public async Task Checkout_survives_a_failing_price_service()
+    {
+        var mark = await shop.Midway.GetLastIdAsync();                       // nur ansehen, was danach kommt
+        using var web = shop.App.CreateHttpClient(&quot;web&quot;);
+
+        await using (await shop.Midway.FailAsync(&quot;GET /prices/**&quot;, 503))     // nur für diesen Block
+        {
+            var response = await web.PostAsync(&quot;/checkout&quot;, null);
+            Assert.True(response.IsSuccessStatusCode);
+        }
+
+        var order = await shop.Midway.WaitForExchangeAsync(&quot;listener:api POST /orders status:2xx&quot;, afterId: mark);
+        Assert.Contains(&quot;\&quot;fallbackPrice\&quot;:true&quot;, order.Request!.Body!.Text);
+
+        await shop.Midway.AssertCountAsync(&quot;GET /prices/** status:503&quot;, 1, afterId: mark);
+        await shop.Midway.AssertNoFailuresAsync(&quot;listener:api&quot;, afterId: mark);
+    }
+}
+</code></pre>
+<h2 id="mit-einfachem-docker">Mit einfachem Docker<a class="headerlink" href="#mit-einfachem-docker" title="Permanent link">#</a></h2>
+<p>Starte Midway vor den Tests – in der CI als Service-Container, lokal mit <code>docker run</code> – mit einem Listener vor dem zu testenden Dienst und einem API-Key:</p>
+<pre><code class="language-bash">docker run -d --name midway -p 4180:8080 -p 9001:9001 \
+  --add-host=host.docker.internal:host-gateway \
+  -e MIDWAY_API_KEY=test-key \
+  ghcr.io/fgilde/midway --listen 9001=http://host.docker.internal:5123
+</code></pre>
+<p>Der getestete Code ruft <code>http://localhost:9001</code> statt <code>:5123</code> auf. Die Tests sprechen Midway auf Port 4180 an:</p>
+<pre><code class="language-csharp">public sealed class MidwayFixture : IDisposable
+{
+    public MidwayClient Midway { get; } = new(new Uri(&quot;http://localhost:4180&quot;), &quot;test-key&quot;);
+    public void Dispose() =&gt; Midway.Dispose();
+}
+
+public class OrderApiTests(MidwayFixture fixture) : IClassFixture&lt;MidwayFixture&gt;
+{
+    private readonly MidwayClient _midway = fixture.Midway;
+    private readonly HttpClient _api = new() { BaseAddress = new Uri(&quot;http://localhost:9001&quot;) };
+
+    [Fact]
+    public async Task Creating_an_order_returns_201()
+    {
+        var mark = await _midway.GetLastIdAsync();
+
+        await _api.PostAsJsonAsync(&quot;/orders&quot;, new { sku = &quot;A-1&quot;, qty = 2 });
+
+        var exchange = await _midway.WaitForExchangeAsync(&quot;POST /orders&quot;, afterId: mark);
+        Assert.Equal(201, exchange.Status);
+        Assert.True(exchange.DurationMs &lt; 500);
+    }
+
+    [Fact]
+    public async Task A_rule_applies_only_inside_its_block()
+    {
+        var mark = await _midway.GetLastIdAsync();
+        await using (await _midway.UseRuleAsync(
+            Rule.Matching(&quot;GET /orders/**&quot;).Delay(TimeSpan.FromSeconds(1)).SetHeader(&quot;X-Test&quot;, &quot;slow&quot;)))
+        {
+            await _api.GetAsync(&quot;/orders/1&quot;);
+        }
+
+        var exchange = await _midway.WaitForExchangeAsync(&quot;GET /orders/1 h.x-test:slow&quot;, afterId: mark);
+        Assert.True(exchange.DurationMs &gt;= 1000);
+    }
+}
+</code></pre>
+<p>Listener lassen sich auch aus dem Test anlegen: <code>await midway.AddReverseListenerAsync("api", "http://host.docker.internal:5123", 9001)</code> (den Port beim Start des Containers veröffentlichen). Mit <a href="https://dotnet.testcontainers.org/">Testcontainers</a> funktioniert dasselbe Image; warte vor dem ersten Aufruf auf <code>GET /api/health</code>.</p>
+<h2 id="warten">Warten<a class="headerlink" href="#warten" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Methode</th>
+<th>liefert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WaitForExchangeAsync(filter, timeout?, afterId = 0)</code></td>
+<td>den ersten <strong>abgeschlossenen</strong> Austausch (completed, mocked, failed oder aborted), der zutrifft, mit allen Details</td>
+</tr>
+<tr>
+<td><code>WaitForExchangeAsync(Func&lt;Exchange,bool&gt;, timeout?, afterId = 0)</code></td>
+<td>dasselbe mit einem C#-Prädikat</td>
+</tr>
+<tr>
+<td><code>WaitForPausedAsync(filter?, timeout?)</code></td>
+<td>einen an einem Breakpoint angehaltenen Austausch</td>
+</tr>
+<tr>
+<td><code>GetLastIdAsync()</code></td>
+<td>die neueste ID – als <code>afterId</code> übergeben, um nur zu sehen, was danach passiert</td>
+</tr>
+</tbody>
+</table>
+<p>Die Wartemethoden fragen regelmäßig ab und werfen nach <code>DefaultTimeout</code> (10 s; am Client einstellbar) eine <code>TimeoutException</code>, sofern du kein Timeout übergibst. Auch Austausche <strong>vor</strong> dem Aufruf zählen, es sei denn, <code>afterId</code> schließt sie aus – setz am Anfang jedes Tests eine Marke.</p>
+<h2 id="prüfen">Prüfen<a class="headerlink" href="#prüfen" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Methode</th>
+<th>wirft <code>MidwayAssertionException</code>, wenn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AssertNoFailuresAsync(scope?, afterId = 0)</code></td>
+<td>ein Austausch (in <code>scope</code>, z. B. <code>"listener:api"</code>) mit 5xx geantwortet hat, upstream gescheitert ist oder abgebrochen wurde</td>
+</tr>
+<tr>
+<td><code>AssertNoneAsync(filter, because?, afterId = 0)</code></td>
+<td>irgendein Austausch zutrifft</td>
+</tr>
+<tr>
+<td><code>AssertCountAsync(filter, count, afterId = 0)</code></td>
+<td>die Anzahl der Treffer abweicht</td>
+</tr>
+<tr>
+<td><code>CountAsync(filter?)</code></td>
+<td>– (liefert die Anzahl)</td>
+</tr>
+</tbody>
+</table>
+<p>Die Fehlermeldung listet die betroffenen Austausche auf (<code>#12 GET http://… → 503</code>), und <code>Exchanges</code> enthält sie.</p>
+<h2 id="mocks-verzögerungen-fehler-mit-begrenzter-lebensdauer">Mocks, Verzögerungen, Fehler – mit begrenzter Lebensdauer<a class="headerlink" href="#mocks-verzögerungen-fehler-mit-begrenzter-lebensdauer" title="Permanent link">#</a></h2>
+<p>Jede dieser Methoden liefert ein <code>RuleHandle</code>. Es ist <code>IAsyncDisposable</code>: Beim Dispose wird die Regel entfernt, also begrenzt <code>await using</code> sie auf einen Block oder Test.</p>
+<pre><code class="language-csharp">await using var price = await midway.MockJsonAsync(&quot;GET /prices/**&quot;, new { price = 9.99 });
+await using var slow  = await midway.DelayAsync(&quot;GET /search&quot;, TimeSpan.FromSeconds(2));
+await using var down  = await midway.FailAsync(&quot;POST /payments&quot;, 503);
+await using var plain = await midway.MockAsync(&quot;GET /robots.txt&quot;, 200, &quot;User-agent: *&quot;, &quot;text/plain&quot;);
+await using var hold  = await midway.BreakAsync(&quot;PUT /cart/**&quot;, BreakOn.Request);
+await using var any   = await midway.UseRuleAsync(Rule.Matching(&quot;listener:api&quot;).SetHeader(&quot;X-Tenant&quot;, &quot;acme&quot;).Delay(300));
+</code></pre>
+<p><code>handle.Rule</code> ist die Regel, wie Midway sie gespeichert hat (mit ihrer ID). Für Regeln, die bleiben sollen, gibt es <code>AddRuleAsync</code> / <code>RemoveRuleAsync</code> / <code>SetRulesAsync</code>.</p>
+<h2 id="breakpoints-aus-tests">Breakpoints aus Tests<a class="headerlink" href="#breakpoints-aus-tests" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">await using var _ = await midway.BreakAsync(&quot;POST /orders&quot;, BreakOn.Request);
+var call = api.PostAsJsonAsync(&quot;/orders&quot;, new { sku = &quot;A-1&quot; });
+
+var paused = await midway.WaitForPausedAsync(&quot;POST /orders&quot;);
+await midway.ResumeAsync(paused.Id, new ResumeRequest
+{
+    Request = new RequestEdit { Body = &quot;&quot;&quot;{&quot;sku&quot;:&quot;B-2&quot;}&quot;&quot;&quot; },     // unterwegs ändern
+});
+await call;
+</code></pre>
+<p><code>ContinueAsync(id)</code>, <code>AbortAsync(id)</code>, <code>ContinueAllAsync()</code>; <code>new ResumeRequest { Action = "mock", Response = new ResponseEdit { Status = 418 } }</code> antwortet ohne Upstream.</p>
+<h2 id="request-bauen-wiederholen-exportieren">Request bauen, wiederholen, exportieren<a class="headerlink" href="#request-bauen-wiederholen-exportieren" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">var id = await midway.ComposeAsync(new ComposeRequest { Listener = &quot;api&quot;, Method = &quot;GET&quot;, Url = &quot;/orders/1&quot; });
+var again = await midway.ReplayAsync(id, new RequestEdit { Url = &quot;http://localhost:5123/orders/2&quot; });
+string har = await midway.ExportHarAsync(&quot;listener:api&quot;);        // an den Testbericht hängen
+</code></pre>
+<p><code>ComposeAsync</code> schickt einen von Hand gebauten Request durch die Regeln des Listeners (eine relative URL wird gegen das Ziel eines Reverse-Listeners aufgelöst). <code>ReplayAsync</code> schickt einen aufgezeichneten noch einmal, auf Wunsch geändert. Beide liefern die ID des neuen Austauschs.</p>
+<h2 id="live-zusehen">Live zusehen<a class="headerlink" href="#live-zusehen" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await foreach (var e in midway.WatchAsync(cts.Token))
+{
+    if (e.Type == &quot;exchange&quot;) output.WriteLine(e.Data.GetProperty(&quot;url&quot;).GetString());
+}
+</code></pre>
+<p><code>WatchAsync</code> liest den Stream der <a href="api.html#live-events-sse">Server-Sent Events</a>; <code>e.Data</code> ist ein <code>JsonElement</code>.</p>
+<h2 id="alles-weitere">Alles Weitere<a class="headerlink" href="#alles-weitere" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Bereich</th>
+<th>Methoden</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Austausche</td>
+<td><code>GetExchangesAsync(filter?, afterId, limit)</code>, <code>GetExchangeAsync(id)</code>, <code>ClearAsync(filter?)</code></td>
+</tr>
+<tr>
+<td>Listener</td>
+<td><code>GetListenersAsync</code>, <code>AddListenerAsync</code>, <code>AddReverseListenerAsync(name, target, port = 0)</code>, <code>RemoveListenerAsync</code>, <code>GetListenerUrlAsync(id)</code></td>
+</tr>
+<tr>
+<td>Regeln</td>
+<td><code>GetRulesAsync</code>, <code>SetRulesAsync</code>, <code>AddRuleAsync</code>, <code>UpdateRuleAsync</code>, <code>RemoveRuleAsync</code>, <code>UseRuleAsync</code></td>
+</tr>
+<tr>
+<td>Breakpoints</td>
+<td><code>GetPausedAsync</code>, <code>ResumeAsync</code>, <code>ContinueAsync</code>, <code>AbortAsync</code>, <code>ContinueAllAsync</code></td>
+</tr>
+<tr>
+<td>Einstellungen, Info</td>
+<td><code>GetSettingsAsync</code>, <code>UpdateSettingsAsync(settings | s =&gt; …)</code>, <code>GetInfoAsync</code></td>
+</tr>
+<tr>
+<td>Ausdrücke</td>
+<td><code>ParseAsync(expression)</code> (oder <code>MidwayExpression.Parse</code> ohne Server)</td>
+</tr>
+</tbody>
+</table>
+<p>API-Fehler werfen eine <code>MidwayApiException</code> mit dem HTTP-<code>Status</code> und Midways Fehlermeldung.</p>
+<nav class="pager"><a href="https.html"><small>Zurück</small>HTTPS &amp; Forward-Proxy</a><a class="next" href="api.html"><small>Weiter</small>REST-API &amp; Events</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

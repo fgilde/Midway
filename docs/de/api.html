@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REST-API &amp; Events · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../api.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../api.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html" class="active">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="rest-api-events">REST-API &amp; Events<a class="headerlink" href="#rest-api-events" title="Permanent link">#</a></h1>
+<p>Alles, was die Oberfläche tut, läuft über eine kleine JSON-API auf dem Port der Oberfläche, unter <code>/api</code>. Nutze sie aus Skripten, CI-Jobs oder anderen Sprachen; in .NET kapselt <a href="testing.html">Midway.Client</a> sie.</p>
+<ul>
+<li>JSON ist camelCase; Enums sind Strings.</li>
+<li>Fehler: <code>{"error": "Meldung"}</code> mit <code>400</code>, <code>404</code> oder <code>409</code>; <code>401</code> ohne Sitzung oder Key, <code>403</code>, wenn die Rolle nicht reicht (siehe <a href="authentication.html">Anmeldung</a>).</li>
+<li>Mit Anmeldung sendest du <code>X-Midway-Key: &lt;key&gt;</code> (oder <code>?key=&lt;key&gt;</code>).</li>
+<li><code>body</code>-Felder in Änderungs-Payloads sind UTF-8-Text; Header sind Listen von <code>[name, value]</code>-Paaren.</li>
+</ul>
+<pre><code class="language-bash">M=http://localhost:4180
+curl -s &quot;$M/api/exchanges?filter=status:5xx&amp;limit=20&quot;
+curl -s -X POST &quot;$M/api/rules&quot; -H &quot;Content-Type: application/json&quot; \
+     -d '{&quot;when&quot;:&quot;GET /prices/**&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;fail&quot;,&quot;kind&quot;:&quot;status&quot;,&quot;status&quot;:503}]}'
+curl -s &quot;$M/api/exchanges/export?format=har&amp;filter=listener:api&quot; -o traffic.har
+</code></pre>
+<h2 id="endpunkte">Endpunkte<a class="headerlink" href="#endpunkte" title="Permanent link">#</a></h2>
+<p>Die angegebene Mindestrolle gilt, wenn die Anmeldung aktiv ist.</p>
+<h3 id="allgemein">Allgemein<a class="headerlink" href="#allgemein" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body / Query</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/health</code></td>
+<td></td>
+<td><code>{status:"ok"}</code></td>
+<td>anonym</td>
+</tr>
+<tr>
+<td><code>GET /api/info</code></td>
+<td></td>
+<td><code>{name, version, title, dataDir, uiUrl, ca:{subject, fingerprint, notAfter}, dashboardUrl}</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>GET /api/events</code></td>
+<td><code>?key=</code> bei Bedarf</td>
+<td>Server-Sent Events, <a href="#live-events-sse">siehe unten</a></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>GET /api/ca.crt</code></td>
+<td></td>
+<td>das CA-Zertifikat (PEM)</td>
+<td>anonym</td>
+</tr>
+<tr>
+<td><code>GET /api/settings</code></td>
+<td></td>
+<td><code>Settings</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>PUT /api/settings</code></td>
+<td><code>Settings</code></td>
+<td><code>Settings</code></td>
+<td>admin</td>
+</tr>
+</tbody>
+</table>
+<h3 id="listener">Listener<a class="headerlink" href="#listener" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body / Query</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/listeners</code></td>
+<td></td>
+<td><code>Listener[]</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>POST /api/listeners</code></td>
+<td><code>Listener</code> (ohne id)</td>
+<td><code>Listener</code> (gestartet); <code>409 {error, listener}</code>, wenn der Port belegt ist</td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>PUT /api/listeners/{id}</code></td>
+<td><code>Listener</code></td>
+<td><code>Listener</code> (neu gestartet)</td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>DELETE /api/listeners/{id}</code></td>
+<td></td>
+<td><code>204</code></td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>POST /api/listeners/{id}/start</code></td>
+<td></td>
+<td><code>Listener</code></td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>POST /api/listeners/{id}/stop</code></td>
+<td></td>
+<td><code>Listener</code></td>
+<td>admin</td>
+</tr>
+</tbody>
+</table>
+<p>Das <code>Listener</code>-Objekt ist unter <a href="listeners.html#das-listener-objekt">Listener</a> beschrieben.</p>
+<h3 id="austausche">Austausche<a class="headerlink" href="#austausche" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body / Query</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/exchanges</code></td>
+<td><code>filter</code>, <code>afterId</code>, <code>limit</code> (Standard 1000)</td>
+<td><code>ExchangeSummary[]</code>, älteste zuerst, die neuesten <code>limit</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>GET /api/exchanges/{id}</code></td>
+<td></td>
+<td><code>Exchange</code> (Details)</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>GET /api/exchanges/{id}/body/request</code> · <code>/response</code></td>
+<td><code>decoded=false</code> für die rohen (komprimierten) Bytes</td>
+<td>der Body mit seinem Content-Type</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>DELETE /api/exchanges</code></td>
+<td><code>filter</code> (optional: nur passende)</td>
+<td><code>204</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>POST /api/exchanges/{id}/replay</code></td>
+<td>optional <code>{method, url, headers, body}</code></td>
+<td><code>{id}</code> des neuen Austauschs</td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>POST /api/compose</code></td>
+<td><code>{listener?, method, url, headers, body}</code></td>
+<td><code>{id}</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>GET /api/exchanges/export</code></td>
+<td><code>format=har</code> (Standard) oder <code>json</code>, <code>filter</code></td>
+<td>eine Datei</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>POST /api/exchanges/import</code></td>
+<td>eine HAR- oder Midway-JSON-Datei (als Body oder Multipart-Upload)</td>
+<td><code>{imported}</code></td>
+<td>editor</td>
+</tr>
+</tbody>
+</table>
+<p><code>compose</code> schickt einen von Hand gebauten Request durch die Pipeline (Regeln, Breakpoints, Aufzeichnung). <code>url</code> ist absolut oder relativ zum Ziel des in <code>listener</code> genannten Reverse-Listeners. Importierte Austausche bekommen den Listener <code>import</code>.</p>
+<h3 id="regeln">Regeln<a class="headerlink" href="#regeln" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/rules</code></td>
+<td></td>
+<td><code>Rule[]</code> in Reihenfolge</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>PUT /api/rules</code></td>
+<td><code>Rule[]</code> – die ganze Liste, die Reihenfolge zählt</td>
+<td><code>Rule[]</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>POST /api/rules</code></td>
+<td><code>Rule</code> (ohne id)</td>
+<td><code>Rule</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>PUT /api/rules/{id}</code></td>
+<td><code>Rule</code></td>
+<td><code>Rule</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>DELETE /api/rules/{id}</code></td>
+<td></td>
+<td><code>204</code></td>
+<td>editor</td>
+</tr>
+</tbody>
+</table>
+<p>Eine ungültige Bedingung oder Aktion wird mit <code>400</code> und dem Grund beantwortet. Das <code>Rule</code>-Objekt ist unter <a href="rules.html">Regeln</a> beschrieben.</p>
+<h3 id="ausdrücke">Ausdrücke<a class="headerlink" href="#ausdrücke" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/expressions/parse</code></td>
+<td><code>{text}</code></td>
+<td><code>{ok, ast, normalized, error:{message, position}, warnings}</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>POST /api/expressions/format</code></td>
+<td><code>{ast}</code></td>
+<td><code>{text}</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>GET /api/expressions/fields</code></td>
+<td></td>
+<td><code>[{name, aliases, type, hasKey, description, example, ops}]</code></td>
+<td>viewer</td>
+</tr>
+</tbody>
+</table>
+<p>Sprache und AST stehen unter <a href="filters.html">Filterausdrücke</a>.</p>
+<h3 id="breakpoints">Breakpoints<a class="headerlink" href="#breakpoints" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body</th>
+<th>liefert</th>
+<th>Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/paused</code></td>
+<td></td>
+<td><code>Exchange[]</code>, die gerade angehalten sind</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>POST /api/paused/{id}/resume</code></td>
+<td><code>{action: "continue" | "abort" | "mock", request?: {method, url, headers, body}, response?: {status, headers, body}}</code></td>
+<td><code>204</code>; <code>404</code>, wenn nicht (mehr) angehalten</td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>POST /api/paused/resume-all</code></td>
+<td></td>
+<td><code>204</code></td>
+<td>editor</td>
+</tr>
+</tbody>
+</table>
+<h3 id="anmeldung">Anmeldung<a class="headerlink" href="#anmeldung" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body</th>
+<th>liefert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/auth/me</code></td>
+<td></td>
+<td><code>{authenticated, user, role, authRequired, methods:{password, oidc, oidcLabel, apiKey}}</code></td>
+</tr>
+<tr>
+<td><code>POST /api/auth/login</code></td>
+<td><code>{user, password}</code></td>
+<td>wie <code>me</code>; <code>401</code> bei falschen Zugangsdaten</td>
+</tr>
+<tr>
+<td><code>POST /api/auth/logout</code></td>
+<td></td>
+<td><code>204</code></td>
+</tr>
+<tr>
+<td><code>GET /api/auth/oidc?returnUrl=/</code></td>
+<td></td>
+<td>Weiterleitung zum Provider</td>
+</tr>
+</tbody>
+</table>
+<h2 id="der-austausch">Der Austausch<a class="headerlink" href="#der-austausch" title="Permanent link">#</a></h2>
+<p>Zusammenfassung – Listenzeilen und Live-Events:</p>
+<pre><code class="language-json">{ &quot;id&quot;: 42, &quot;time&quot;: &quot;2026-12-04T10:15:22.123Z&quot;, &quot;listener&quot;: &quot;api&quot;, &quot;kind&quot;: &quot;http&quot;,
+  &quot;state&quot;: &quot;completed&quot;, &quot;method&quot;: &quot;POST&quot;, &quot;url&quot;: &quot;http://localhost:5123/orders?x=1&quot;,
+  &quot;scheme&quot;: &quot;http&quot;, &quot;host&quot;: &quot;localhost:5123&quot;, &quot;path&quot;: &quot;/orders&quot;, &quot;query&quot;: &quot;?x=1&quot;,
+  &quot;status&quot;: 201, &quot;durationMs&quot;: 12.4, &quot;requestSize&quot;: 120, &quot;responseSize&quot;: 54,
+  &quot;requestContentType&quot;: &quot;application/json&quot;, &quot;responseContentType&quot;: &quot;application/json&quot;,
+  &quot;clientIp&quot;: &quot;172.17.0.1&quot;, &quot;error&quot;: null, &quot;tags&quot;: [&quot;slow&quot;], &quot;color&quot;: &quot;#f59f00&quot;,
+  &quot;ruleHits&quot;: [&quot;r1&quot;], &quot;modified&quot;: true, &quot;traceId&quot;: &quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;,
+  &quot;retryOf&quot;: null, &quot;frames&quot;: 0 }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Feld</th>
+<th>Bedeutung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kind</code></td>
+<td><code>http</code>, <code>websocket</code>, <code>tunnel</code> (nicht entschlüsseltes <code>CONNECT</code>)</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>pending</code>, <code>pausedRequest</code>, <code>pausedResponse</code>, <code>completed</code>, <code>mocked</code>, <code>failed</code> (Upstream-Fehler, siehe <code>error</code>), <code>aborted</code></td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>die upstream gesendete URL, nach Umleitungen durch Regeln (<code>originalUrl</code> in den Details ist, was der Client an Midway geschickt hat)</td>
+</tr>
+<tr>
+<td><code>ruleHits</code>, <code>modified</code></td>
+<td>zutreffende Regeln; ob etwas geändert wurde</td>
+</tr>
+<tr>
+<td><code>traceId</code></td>
+<td>aus dem W3C-Request-Header <code>traceparent</code></td>
+</tr>
+<tr>
+<td><code>retryOf</code></td>
+<td>ID des ersten Versuchs, wenn dies wie eine Wiederholung aussieht (gleicher Listener, gleiche Methode, URL und gleicher Body innerhalb von 60 s nach einem gescheiterten, abgebrochenen, mit 5xx beantworteten oder angehaltenen Versuch)</td>
+</tr>
+<tr>
+<td><code>frames</code></td>
+<td>Anzahl der WebSocket-Frames</td>
+</tr>
+</tbody>
+</table>
+<p>Details (<code>GET /api/exchanges/{id}</code>) – die Zusammenfassung plus:</p>
+<pre><code class="language-json">{
+  &quot;originalUrl&quot;: &quot;http://localhost:9001/orders?x=1&quot;,
+  &quot;request&quot;:  { &quot;method&quot;: &quot;POST&quot;, &quot;url&quot;: &quot;…&quot;, &quot;httpVersion&quot;: &quot;HTTP/1.1&quot;,
+                &quot;headers&quot;: [[&quot;Content-Type&quot;,&quot;application/json&quot;]], &quot;body&quot;: Body },
+  &quot;response&quot;: { &quot;status&quot;: 201, &quot;reason&quot;: &quot;Created&quot;, &quot;httpVersion&quot;: &quot;HTTP/1.1&quot;,
+                &quot;headers&quot;: [[&quot;…&quot;,&quot;…&quot;]], &quot;body&quot;: Body },
+  &quot;timings&quot;:  { &quot;received&quot;: &quot;…&quot;, &quot;requestPausedMs&quot;: 0, &quot;upstreamStart&quot;: &quot;…&quot;,
+                &quot;upstreamHeaders&quot;: &quot;…&quot;, &quot;responsePausedMs&quot;: 0, &quot;completed&quot;: &quot;…&quot; },
+  &quot;client&quot;:   { &quot;ip&quot;: &quot;172.17.0.1&quot;, &quot;port&quot;: 51234 },
+  &quot;tls&quot;:      { &quot;version&quot;: &quot;Tls13&quot;, &quot;sni&quot;: &quot;api.stripe.com&quot; },
+  &quot;modifications&quot;: [ { &quot;ruleId&quot;: &quot;r1&quot;, &quot;ruleName&quot;: &quot;fake 503&quot;, &quot;phase&quot;: &quot;response&quot;, &quot;description&quot;: &quot;status 200 → 503&quot; } ],
+  &quot;frameList&quot;: [ { &quot;time&quot;: &quot;…&quot;, &quot;direction&quot;: &quot;up&quot;, &quot;type&quot;: &quot;text&quot;, &quot;size&quot;: 12, &quot;text&quot;: &quot;…&quot;, &quot;base64&quot;: null } ]
+}
+</code></pre>
+<p><code>response</code> und <code>tls</code> sind <code>null</code>, wenn es keine gibt. Body:</p>
+<pre><code class="language-json">{ &quot;size&quot;: 1234, &quot;contentType&quot;: &quot;application/json&quot;, &quot;encoding&quot;: &quot;gzip&quot;, &quot;decoded&quot;: true,
+  &quot;text&quot;: &quot;{…}&quot;, &quot;base64&quot;: null, &quot;truncated&quot;: false,
+  &quot;parts&quot;: [ { &quot;name&quot;: &quot;file&quot;, &quot;fileName&quot;: &quot;a.png&quot;, &quot;contentType&quot;: &quot;image/png&quot;, &quot;size&quot;: 10,
+               &quot;headers&quot;: [[&quot;Content-Disposition&quot;,&quot;…&quot;]], &quot;text&quot;: null, &quot;base64&quot;: &quot;…&quot; } ] }
+</code></pre>
+<ul>
+<li><code>text</code> ist gesetzt, wenn der (dekodierte) Body gültiges UTF-8 ist, sonst <code>base64</code>.</li>
+<li><code>encoding</code> ist das <code>Content-Encoding</code>; <code>decoded</code> sagt, dass Midway gzip, deflate oder br für die Anzeige entpackt hat.</li>
+<li>Bodys über <code>maxBodyBytes</code> werden vollständig weitergeleitet, aber gekürzt gespeichert (<code>truncated: true</code>).</li>
+<li><code>parts</code> nur bei <code>multipart/*</code>.</li>
+</ul>
+<h2 id="live-events-sse">Live-Events (SSE)<a class="headerlink" href="#live-events-sse" title="Permanent link">#</a></h2>
+<p><code>GET /api/events</code> ist ein Stream von <a href="https://developer.mozilla.org/de/docs/Web/API/Server-sent_events">Server-Sent Events</a>. Jede Nachricht besteht aus <code>event: &lt;typ&gt;</code> plus <code>data: &lt;json&gt;</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Daten</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exchange</code></td>
+<td><code>ExchangeSummary</code> – neu oder geändert; dieselbe ID ersetzt die frühere</td>
+</tr>
+<tr>
+<td><code>cleared</code></td>
+<td><code>{ids: number[] | null}</code> – <code>null</code> heißt alle</td>
+</tr>
+<tr>
+<td><code>listener</code></td>
+<td><code>Listener</code></td>
+</tr>
+<tr>
+<td><code>listenerRemoved</code></td>
+<td><code>{id}</code></td>
+</tr>
+<tr>
+<td><code>rules</code></td>
+<td><code>Rule[]</code> (auch, wenn sich Trefferzähler ändern)</td>
+</tr>
+<tr>
+<td><code>paused</code></td>
+<td><code>Exchange</code> – volle Details, er wird gleich bearbeitet</td>
+</tr>
+<tr>
+<td><code>resumed</code></td>
+<td><code>{id}</code></td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td><code>Settings</code></td>
+</tr>
+</tbody>
+</table>
+<p>Alle 15 Sekunden kommt eine Kommentarzeile <code>: ping</code>. Ein Client, der zu langsam liest, verliert die ältesten Events, statt den Proxy auszubremsen.</p>
+<pre><code class="language-bash">curl -N http://localhost:4180/api/events
+</code></pre>
+<pre><code class="language-text">event: exchange
+data: {&quot;id&quot;:43,&quot;method&quot;:&quot;GET&quot;,&quot;url&quot;:&quot;http://localhost:5123/status&quot;,&quot;state&quot;:&quot;pending&quot;,…}
+
+event: exchange
+data: {&quot;id&quot;:43,&quot;method&quot;:&quot;GET&quot;,&quot;url&quot;:&quot;http://localhost:5123/status&quot;,&quot;state&quot;:&quot;completed&quot;,&quot;status&quot;:200,…}
+</code></pre>
+<p>Im Browser:</p>
+<pre><code class="language-js">const events = new EventSource(&quot;/api/events&quot;);               // ?key=… anhängen, wenn ein API-Key nötig ist
+events.addEventListener(&quot;exchange&quot;, e =&gt; console.log(JSON.parse(e.data)));
+</code></pre>
+<nav class="pager"><a href="testing.html"><small>Zurück</small>Tests</a><a class="next" href="authentication.html"><small>Weiter</small>Anmeldung</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

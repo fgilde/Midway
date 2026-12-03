@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regeln · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../rules.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../rules.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html" class="active">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="regeln">Regeln<a class="headerlink" href="#regeln" title="Permanent link">#</a></h1>
+<p>Eine Regel ist eine <strong>Bedingung</strong> in der <a href="filters.html">Filtersprache</a> plus eine Liste von <strong>Aktionen</strong>. Jeder Austausch wird von oben nach unten gegen die aktiven Regeln geprüft; jede zutreffende Regel wendet ihre Aktionen an.</p>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;r1&quot;, &quot;name&quot;: &quot;Pause orders&quot;, &quot;enabled&quot;: true, &quot;when&quot;: &quot;POST /orders/**&quot;,
+  &quot;stop&quot;: false, &quot;source&quot;: &quot;user&quot;, &quot;hits&quot;: 3,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;breakpoint&quot;, &quot;on&quot;: &quot;request&quot; } ] }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Feld</th>
+<th>Bedeutung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>vom Server vergeben, wenn leer (<code>r1a2b3c4d</code>)</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Anzeigename; standardmäßig die Bedingung</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>deaktivierte Regeln bleiben erhalten, laufen aber nie</td>
+</tr>
+<tr>
+<td><code>when</code></td>
+<td>die Bedingung; leer trifft auf alles zu</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td>hat diese Regel zugetroffen, läuft für diesen Austausch keine spätere Regel mehr</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>user</code> (gespeichert in <code>rules.json</code>) oder <code>config</code> (aus <code>MIDWAY_RULES</code> oder dem App-Host, bei jedem Start neu aufgebaut)</td>
+</tr>
+<tr>
+<td><code>hits</code></td>
+<td>wie oft sie seit dem Start zugetroffen hat</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>was sie tut, der Reihe nach</td>
+</tr>
+</tbody>
+</table>
+<p>Regeln legst du im Tab <strong>Regeln</strong> der Oberfläche an (mit Vorlagen), bei einem Austausch mit <strong>Regel anlegen</strong>, über die <a href="api.html">API</a>, aus <a href="testing.html">Tests</a>, im <a href="aspire.html#regeln-im-app-host">Aspire-App-Host</a> oder mit <code>MIDWAY_RULES</code>.</p>
+<h2 id="aktionen">Aktionen<a class="headerlink" href="#aktionen" title="Permanent link">#</a></h2>
+<p>Alle Felder sind optional, sofern nicht anders angegeben. <code>phase</code> ist <code>request</code> oder <code>response</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Typ</th>
+<th>Felder</th>
+<th>Standardphase</th>
+<th>Wirkung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>breakpoint</code></td>
+<td><code>on</code>: <code>request</code>, <code>response</code>, <code>both</code> (Standard <code>request</code>)</td>
+<td>–</td>
+<td>den Austausch anhalten; die Oberfläche oder die API entscheidet, wie es weitergeht – siehe <a href="breakpoints.html">Breakpoints</a></td>
+</tr>
+<tr>
+<td><code>mock</code></td>
+<td><code>status</code> (Standard 200), <code>headers</code> <code>[[name, value]]</code>, <code>body</code>, <code>contentType</code></td>
+<td>request</td>
+<td>antworten, ohne upstream aufzurufen</td>
+</tr>
+<tr>
+<td><code>redirect</code></td>
+<td><code>url</code> (Pflicht)</td>
+<td>request</td>
+<td>den Request woandershin schicken</td>
+</tr>
+<tr>
+<td><code>setHeader</code></td>
+<td><code>name</code> (Pflicht), <code>value</code></td>
+<td>request</td>
+<td>einen Header hinzufügen oder ersetzen</td>
+</tr>
+<tr>
+<td><code>removeHeader</code></td>
+<td><code>name</code> (Pflicht)</td>
+<td>request</td>
+<td>einen Header entfernen</td>
+</tr>
+<tr>
+<td><code>setQuery</code></td>
+<td><code>name</code> (Pflicht), <code>value</code> (<code>null</code> entfernt ihn)</td>
+<td>request</td>
+<td>einen Query-Parameter ändern</td>
+</tr>
+<tr>
+<td><code>replaceBody</code></td>
+<td><code>find</code> (Pflicht), <code>replace</code>, <code>regex</code> (bool)</td>
+<td>request</td>
+<td>im Body suchen und ersetzen</td>
+</tr>
+<tr>
+<td><code>setBody</code></td>
+<td><code>body</code>, <code>contentType</code></td>
+<td>request</td>
+<td>den Body ersetzen</td>
+</tr>
+<tr>
+<td><code>setJson</code></td>
+<td><code>path</code> (Pflicht, <code>$.a.b[0].c</code>), <code>value</code> (ein JSON-Literal: <code>42</code>, <code>"x"</code>, <code>true</code>, <code>{"a":1}</code>)</td>
+<td>request</td>
+<td>einen Wert in einem JSON-Body setzen</td>
+</tr>
+<tr>
+<td><code>setStatus</code></td>
+<td><code>status</code></td>
+<td>response</td>
+<td>den Status der Response ändern</td>
+</tr>
+<tr>
+<td><code>delay</code></td>
+<td><code>ms</code> (Pflicht)</td>
+<td>request</td>
+<td>vor dem Weiterleiten warten; in der Response-Phase: vor dem Antworten</td>
+</tr>
+<tr>
+<td><code>fail</code></td>
+<td><code>kind</code>: <code>abort</code>, <code>timeout</code> oder <code>status</code> (+ <code>status</code>, Standard 502)</td>
+<td>request</td>
+<td>einen Fehler simulieren</td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td><code>label</code>, <code>color</code> (beliebige CSS-Farbe)</td>
+<td>request</td>
+<td>den Austausch in der Liste markieren</td>
+</tr>
+</tbody>
+</table>
+<p>Details:</p>
+<ul>
+<li><strong>mock</strong>-Antworten tragen den Header <code>X-Midway-Mock: &lt;Regelname&gt;</code> und den Zustand <code>mocked</code>. Mocken mehrere Regeln, gewinnt die erste.</li>
+<li><strong>redirect</strong> ersetzt Schema, Host und Port; der Pfad der URL wird dem Pfad des Requests vorangestellt, und die Query des Requests bleibt: Mit <code>http://staging:8080/v2</code> geht <code>/orders?x=1</code> an <code>http://staging:8080/v2/orders?x=1</code>. Eine URL mit eigenem Query-String wird genau so verwendet, wie sie ist.</li>
+<li><strong>fail</strong> <code>abort</code> kappt die Verbindung, <code>timeout</code> antwortet nie (der Client läuft in sein eigenes Timeout), <code>status</code> antwortet mit diesem Status und dem JSON-Body <code>{"error": "Simulated failure (503) by Midway rule '…'", "midway": true}</code>.</li>
+<li><strong>delay</strong>s mehrerer zutreffender Regeln addieren sich.</li>
+<li>Body-Änderungen (<code>replaceBody</code>, <code>setBody</code>, <code>setJson</code>) werden übersprungen – und am Austausch vermerkt –, wenn der Body größer ist als die Einstellung <code>maxBodyBytes</code>.</li>
+<li>Jede Änderung steht im Tab <strong>Änderungen</strong> des Austauschs, zusammen mit der Regel, die sie vorgenommen hat.</li>
+</ul>
+<h2 id="phasen">Phasen<a class="headerlink" href="#phasen" title="Permanent link">#</a></h2>
+<p>Die <strong>Request-Phase</strong> läuft, wenn der Request ankommt, bevor irgendetwas upstream geht. Die <strong>Response-Phase</strong> läuft, wenn die Response da ist, bevor sie an den Client geht. Die meisten Aktionen funktionieren in beiden; mit <code>phase</code> wählst du:</p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;setHeader&quot;, &quot;name&quot;: &quot;Cache-Control&quot;, &quot;value&quot;: &quot;no-store&quot;, &quot;phase&quot;: &quot;response&quot; }
+{ &quot;type&quot;: &quot;setJson&quot;, &quot;path&quot;: &quot;$.price&quot;, &quot;value&quot;: &quot;99&quot;, &quot;phase&quot;: &quot;response&quot; }
+{ &quot;type&quot;: &quot;delay&quot;, &quot;ms&quot;: 1500, &quot;phase&quot;: &quot;response&quot; }
+</code></pre>
+<p>Schaut die Bedingung auf die Response – <code>status</code>, <code>rh.*</code>, <code>resbody</code>, <code>resjson.*</code>, <code>ressize</code>, <code>type</code>, <code>duration</code> –, lässt sich die Regel erst entscheiden, wenn die Response da ist. Ihre Aktionen ohne ausdrückliche <code>phase</code> laufen dann in der Response-Phase (<code>redirect</code> und <code>setQuery</code> ergeben nur beim Request Sinn und bleiben dort).</p>
+<p>In der Request-Phase wendet Midway zuerst alle Änderungen an, wartet dann die summierten Verzögerungen ab, lässt dann scheitern, hält dann an einem Breakpoint an und mockt zuletzt – so kannst du einen Request noch ansehen (und ändern), bevor ein Mock ihn beantwortet.</p>
+<h2 id="beispiele">Beispiele<a class="headerlink" href="#beispiele" title="Permanent link">#</a></h2>
+<p>Einen Endpunkt mocken, den es noch nicht gibt:</p>
+<pre><code class="language-json">{ &quot;name&quot;: &quot;prices mock&quot;, &quot;when&quot;: &quot;GET /prices/**&quot;,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;mock&quot;, &quot;status&quot;: 200, &quot;contentType&quot;: &quot;application/json&quot;,
+                 &quot;body&quot;: &quot;{\&quot;price\&quot;:9.99,\&quot;currency\&quot;:\&quot;EUR\&quot;}&quot; } ] }
+</code></pre>
+<p>Einen Mandanten an ein Staging-Backend schicken:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;h.x-tenant:acme&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;redirect&quot;, &quot;url&quot;: &quot;http://staging:8080&quot; } ] }
+</code></pre>
+<p>Jeden Serverfehler hervorheben und dort aufhören:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;status:5xx&quot;, &quot;stop&quot;: true,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;tag&quot;, &quot;label&quot;: &quot;boom&quot;, &quot;color&quot;: &quot;#e03131&quot; } ] }
+</code></pre>
+<p>Ein langsamer Zahlungsanbieter, der die Verbindung kappt, wenn ein Aufrufer <code>?fail=1</code> anhängt:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;listener:payments&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;delay&quot;, &quot;ms&quot;: 1200 } ] }
+{ &quot;when&quot;: &quot;listener:payments q.fail=1&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;fail&quot;, &quot;kind&quot;: &quot;abort&quot; } ] }
+</code></pre>
+<p>Einen Header entfernen und ein Feature-Flag in der Query erzwingen:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;listener:web&quot;, &quot;actions&quot;: [
+    { &quot;type&quot;: &quot;removeHeader&quot;, &quot;name&quot;: &quot;If-None-Match&quot; },
+    { &quot;type&quot;: &quot;setQuery&quot;, &quot;name&quot;: &quot;feature&quot;, &quot;value&quot;: &quot;new-checkout&quot; } ] }
+</code></pre>
+<h2 id="regeln-im-code">Regeln im Code<a class="headerlink" href="#regeln-im-code" title="Permanent link">#</a></h2>
+<p><code>Midway.Client</code> hat einen Fluent-Builder; der Test-Client und die Aspire-Integration nehmen ihn beide entgegen:</p>
+<pre><code class="language-csharp">using Midway.Client;
+
+var rule = Rule.Matching(&quot;POST /orders/**&quot;)
+    .Named(&quot;slow orders&quot;)
+    .Delay(800)                                   // oder .Delay(TimeSpan.FromMilliseconds(800))
+    .SetHeader(&quot;X-Debug&quot;, &quot;1&quot;)
+    .Tag(&quot;slow&quot;, &quot;#f59f00&quot;);
+
+await midway.AddRuleAsync(rule);                  // bleibt, bis sie entfernt wird
+await using (await midway.UseRuleAsync(rule))     // wird beim Dispose entfernt
+{
+    // ...
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Methode</th>
+<th>Aktion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Rule.Matching(expr)</code> / <code>Rule.Always()</code></td>
+<td>eine Regel beginnen</td>
+</tr>
+<tr>
+<td><code>Named(name)</code> · <code>WithId(id)</code> · <code>StopHere()</code> · <code>Disabled()</code></td>
+<td>Felder der Regel</td>
+</tr>
+<tr>
+<td><code>Breakpoint(BreakOn on = Request)</code></td>
+<td><code>breakpoint</code></td>
+</tr>
+<tr>
+<td><code>Mock(status, body?, contentType?, params (name, value)[] headers)</code></td>
+<td><code>mock</code> (Content-Type wird aus dem Body geraten)</td>
+</tr>
+<tr>
+<td><code>MockJson(object value, int status = 200)</code></td>
+<td><code>mock</code> mit serialisiertem JSON</td>
+</tr>
+<tr>
+<td><code>Redirect(url)</code></td>
+<td><code>redirect</code></td>
+</tr>
+<tr>
+<td><code>SetHeader(name, value, phase = "request")</code> · <code>RemoveHeader(name, phase)</code></td>
+<td>Header-Änderungen</td>
+</tr>
+<tr>
+<td><code>SetQuery(name, value)</code></td>
+<td><code>setQuery</code> (<code>null</code> entfernt)</td>
+</tr>
+<tr>
+<td><code>ReplaceBody(find, replace, regex = false, phase)</code> · <code>SetBody(body, contentType?, phase)</code> · <code>SetJson(path, jsonValue, phase)</code></td>
+<td>Body-Änderungen</td>
+</tr>
+<tr>
+<td><code>SetStatus(status)</code></td>
+<td><code>setStatus</code></td>
+</tr>
+<tr>
+<td><code>Delay(ms, phase = "request")</code> · <code>Delay(TimeSpan)</code></td>
+<td><code>delay</code></td>
+</tr>
+<tr>
+<td><code>FailWithStatus(status = 502)</code> · <code>Abort()</code> · <code>Hang()</code></td>
+<td><code>fail</code> mit <code>status</code>, <code>abort</code>, <code>timeout</code></td>
+</tr>
+<tr>
+<td><code>Tag(label, color?)</code></td>
+<td><code>tag</code></td>
+</tr>
+<tr>
+<td><code>Do(new RuleAction { … })</code></td>
+<td>alles andere</td>
+</tr>
+</tbody>
+</table>
+<p>Für das Phasen-Argument nimmst du <code>Phases.Response</code>: <code>.SetJson("$.price", "99", Phases.Response)</code>.</p>
+<h2 id="regeln-aus-der-umgebung">Regeln aus der Umgebung<a class="headerlink" href="#regeln-aus-der-umgebung" title="Permanent link">#</a></h2>
+<p><code>MIDWAY_RULES</code> nimmt ein JSON-Array von Regeln. Sie werden bei jedem Start oben als <code>config</code>-Regeln eingefügt; ob eine aktiv ist und wohin sie in der Oberfläche gezogen wurde, bleibt erhalten. Eine ungültige Regel wird protokolliert und übersprungen, statt Midway aufzuhalten.</p>
+<pre><code class="language-bash">MIDWAY_RULES='[{&quot;id&quot;:&quot;slow-search&quot;,&quot;when&quot;:&quot;GET /search&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;delay&quot;,&quot;ms&quot;:2000}]}]'
+</code></pre>
+<p>Gib Config-Regeln eine feste <code>id</code>, damit dieses Gedächtnis auch über Änderungen hinweg funktioniert; sonst werden sie <code>config-1</code>, <code>config-2</code>, … durchnummeriert.</p>
+<nav class="pager"><a href="filters.html"><small>Zurück</small>Filterausdrücke</a><a class="next" href="breakpoints.html"><small>Weiter</small>Breakpoints</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

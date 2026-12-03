@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breakpoints · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../breakpoints.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../breakpoints.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html" class="active">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="breakpoints">Breakpoints<a class="headerlink" href="#breakpoints" title="Permanent link">#</a></h1>
+<p>Ein Breakpoint hält einen Austausch fest, bis du entscheidest: unverändert weiterschicken, geändert weiterschicken, selbst beantworten oder verwerfen. Wie ein Debugger, nur für HTTP.</p>
+<h2 id="breakpoints-setzen">Breakpoints setzen<a class="headerlink" href="#breakpoints-setzen" title="Permanent link">#</a></h2>
+<p><strong>Mit einer Regel</strong> – eine <code>breakpoint</code>-Aktion hält alles an, worauf die Bedingung zutrifft:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;PUT /cart/**&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;breakpoint&quot;, &quot;on&quot;: &quot;both&quot; } ] }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>on</code></th>
+<th>hält an</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>request</code> (Standard)</td>
+<td>bevor der Request upstream geht – Methode, URL, Header, Body ändern</td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td>wenn die Response da ist, bevor der Client sie bekommt – Status, Header, Body ändern</td>
+</tr>
+<tr>
+<td><code>both</code></td>
+<td>beide Male</td>
+</tr>
+</tbody>
+</table>
+<p>In der Oberfläche: im Tab <strong>Regeln</strong> eine Regel mit Breakpoint-Aktion anlegen oder bei einem beliebigen Austausch <strong>Regel anlegen</strong> nutzen.</p>
+<p><strong>Alles anhalten</strong> (obere Leiste, oder die Einstellung <code>breakAll</code>) hält jeden Request auf der Request-Seite an – praktisch für „Welt anhalten, was ist hier los?“. In Aspire tun die Dashboard-Befehle <strong>Pause all requests</strong> / <strong>Resume all requests</strong> dasselbe.</p>
+<h2 id="was-während-der-pause-passiert">Was während der Pause passiert<a class="headerlink" href="#was-während-der-pause-passiert" title="Permanent link">#</a></h2>
+<ul>
+<li>Der Austausch erscheint mit dem Zustand <code>pausedRequest</code> oder <code>pausedResponse</code>, und die Oberfläche zeigt einen Editor dafür. Der Schnellfilter <strong>Angehalten</strong> zeigt alle.</li>
+<li>Der Client wartet weiter – seine Verbindung bleibt offen.</li>
+<li>Du entscheidest:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Entscheidung</th>
+<th>Wirkung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fortsetzen</strong></td>
+<td>weiter, mit deinen Änderungen, falls du welche gemacht hast</td>
+</tr>
+<tr>
+<td><strong>Antwort mocken</strong></td>
+<td>dem Client mit eigenem Status, eigenen Headern und eigenem Body antworten; upstream wird nicht aufgerufen (Request-Seite)</td>
+</tr>
+<tr>
+<td><strong>Abbrechen</strong></td>
+<td>die Verbindung kappen; der Austausch endet als <code>aborted</code></td>
+</tr>
+<tr>
+<td><strong>Alle fortsetzen</strong></td>
+<td>jeden angehaltenen Austausch unverändert fortsetzen</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Timeout</strong>: Nach <code>breakpointTimeoutSeconds</code> (Standard <strong>120</strong>) geht ein angehaltener Austausch unverändert weiter, und der Austausch vermerkt das. <code>0</code> wartet für immer.</li>
+</ul>
+<h2 id="aus-der-api-und-aus-tests">Aus der API und aus Tests<a class="headerlink" href="#aus-der-api-und-aus-tests" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">curl -s http://localhost:4180/api/paused                    # was angehalten ist (volle Details)
+
+curl -X POST http://localhost:4180/api/paused/42/resume -H &quot;Content-Type: application/json&quot; \
+     -d '{&quot;action&quot;:&quot;continue&quot;,&quot;request&quot;:{&quot;headers&quot;:[[&quot;X-Debug&quot;,&quot;1&quot;]],&quot;body&quot;:&quot;{\&quot;qty\&quot;:3}&quot;}}'
+
+curl -X POST http://localhost:4180/api/paused/43/resume -H &quot;Content-Type: application/json&quot; \
+     -d '{&quot;action&quot;:&quot;mock&quot;,&quot;response&quot;:{&quot;status&quot;:503,&quot;body&quot;:&quot;down for maintenance&quot;}}'
+
+curl -X POST http://localhost:4180/api/paused/resume-all
+</code></pre>
+<p>Der Body zum Fortsetzen:</p>
+<pre><code class="language-json">{ &quot;action&quot;: &quot;continue&quot; | &quot;abort&quot; | &quot;mock&quot;,
+  &quot;request&quot;:  { &quot;method&quot;: &quot;PUT&quot;, &quot;url&quot;: &quot;http://…&quot;, &quot;headers&quot;: [[&quot;name&quot;,&quot;value&quot;]], &quot;body&quot;: &quot;text&quot; },
+  &quot;response&quot;: { &quot;status&quot;: 202, &quot;headers&quot;: [[&quot;name&quot;,&quot;value&quot;]], &quot;body&quot;: &quot;text&quot; } }
+</code></pre>
+<p>Alle Teile sind optional; lass weg, was du nicht änderst. <code>headers</code> ersetzt die ganze Header-Liste. Bodys sind UTF-8-Text.</p>
+<p>In C# (<a href="testing.html">Tests</a>):</p>
+<pre><code class="language-csharp">await using var _ = await midway.BreakAsync(&quot;path:/pause&quot;, BreakOn.Response);
+
+var call = http.GetAsync(&quot;/pause&quot;);                               // bleibt am Breakpoint hängen
+var paused = await midway.WaitForPausedAsync(&quot;path:/pause&quot;);
+Assert.Equal(ExchangeStates.PausedResponse, paused.State);
+
+await midway.ResumeAsync(paused.Id, new ResumeRequest
+{
+    Response = new ResponseEdit { Status = 202, Body = &quot;edited&quot; },
+});
+var response = await call;                                        // 202 &quot;edited&quot;
+</code></pre>
+<p><code>ContinueAsync(id)</code>, <code>AbortAsync(id)</code> und <code>ContinueAllAsync()</code> sind Abkürzungen.</p>
+<h2 id="breakpoints-und-client-timeouts">Breakpoints und Client-Timeouts<a class="headerlink" href="#breakpoints-und-client-timeouts" title="Permanent link">#</a></h2>
+<p>Der Client weiß nicht, dass er angehalten ist. Hältst du einen Request länger fest, als der Client wartet, gibt er auf – und resiliente Clients <strong>versuchen es erneut</strong>. Midway markiert einen Request als Wiederholung (<code>retryOf</code>), wenn derselbe Listener, dieselbe Methode, URL und derselbe Body innerhalb von 60 Sekunden nach einem Versuch eintreffen, der gescheitert ist, abgebrochen wurde, mit 5xx geantwortet hat oder noch angehalten ist; die Oberfläche gruppiert die Wiederholungen unter dem ersten Versuch.</p>
+<p>Um in Ruhe zu debuggen, gib dem Client mehr Zeit, oder setze <code>breakpointTimeoutSeconds</code> unter das Timeout des Clients, damit eine vergessene Pause von selbst weitergeht. Für Aspires Standard-Resilience-Handler (10 s pro Versuch) stehen die genauen Einstellungen unter <a href="aspire.html#breakpoints-und-aspire-resilience">.NET Aspire</a>.</p>
+<nav class="pager"><a href="rules.html"><small>Zurück</small>Regeln</a><a class="next" href="https.html"><small>Weiter</small>HTTPS &amp; Forward-Proxy</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../docker.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../docker.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html" class="active">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="docker">Docker<a class="headerlink" href="#docker" title="Permanent link">#</a></h1>
+<p>Das Image <code>ghcr.io/fgilde/midway</code> betreibt Midway ohne .NET oder Aspire auf dem Rechner: auf deinem Laptop, in einem Compose-Stack, auf einem gemeinsamen Entwicklungsserver oder in der CI.</p>
+<h2 id="starten">Starten<a class="headerlink" href="#starten" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">docker run -d --name midway -p 8080:8080 -v midway-data:/data ghcr.io/fgilde/midway
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>was</th>
+<th>wo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Oberfläche und API</td>
+<td>Port <strong>8080</strong> (<code>ASPNETCORE_URLS=http://0.0.0.0:8080</code>)</td>
+</tr>
+<tr>
+<td>Daten (Regeln, Listener aus der Oberfläche, Einstellungen, CA, Anmeldeschlüssel)</td>
+<td><strong><code>/data</code></strong> – ein Volume einhängen, damit sie Updates überstehen</td>
+</tr>
+<tr>
+<td>Listener</td>
+<td>beliebige Ports; jeden mit <code>-p</code> veröffentlichen</td>
+</tr>
+<tr>
+<td>Health-Check</td>
+<td><code>GET /api/health</code> → <code>{"status":"ok"}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Alles nach dem Image-Namen geht an Midway, die <a href="configuration.html#kommandozeile">Kommandozeile</a> funktioniert also unverändert:</p>
+<pre><code class="language-bash">docker run --rm -p 8080:8080 -p 9001:9001 -p 8888:8888 -v midway-data:/data \
+  ghcr.io/fgilde/midway \
+  --listen 9001=http://host.docker.internal:5123 \
+  --forward 8888
+</code></pre>
+<blockquote>
+<p>Gib im Container kein <code>--ui</code> an: Das bindet die Oberfläche an <code>localhost</code> innerhalb des Containers, wo niemand sie erreicht. Den Port der Oberfläche änderst du stattdessen mit <code>-e ASPNETCORE_URLS=http://0.0.0.0:&lt;port&gt;</code>.</p>
+</blockquote>
+<h3 id="dienste-auf-deinem-rechner-erreichen">Dienste auf deinem Rechner erreichen<a class="headerlink" href="#dienste-auf-deinem-rechner-erreichen" title="Permanent link">#</a></h3>
+<p>Im Container ist <code>localhost</code> der Container selbst. Für den Host nimmst du <code>host.docker.internal</code>. Docker Desktop (Windows, macOS) kennt den Namen; unter Linux fügst du ihn selbst hinzu:</p>
+<pre><code class="language-bash">docker run --add-host=host.docker.internal:host-gateway ...
+</code></pre>
+<p>Unter Linux muss der Dienst außerdem auf mehr als <code>127.0.0.1</code> lauschen, wenn Midway ihn aus einem Container aufruft.</p>
+<h2 id="listener-aus-der-umgebung">Listener aus der Umgebung<a class="headerlink" href="#listener-aus-der-umgebung" title="Permanent link">#</a></h2>
+<p>Statt mit Kommandozeilen-Optionen beschreibst du Listener mit Variablen der Form <code>Midway__Routes__&lt;name&gt;__&lt;einstellung&gt;</code>. <code>&lt;name&gt;</code> wird zum Namen (und zur ID) des Listeners.</p>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -p 9001:9001 -p 9100:9100 -v midway-data:/data \
+  -e Midway__Routes__api__Target=http://host.docker.internal:5123 \
+  -e Midway__Routes__api__Port=9001 \
+  -e Midway__Routes__hooks__Mode=capture \
+  -e Midway__Routes__hooks__Port=9100 \
+  -e Midway__Routes__hooks__Response__Status=202 \
+  ghcr.io/fgilde/midway
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Einstellung</th>
+<th>Bedeutung</th>
+<th>Standard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Target</code></td>
+<td>Basis-URL, an die weitergeleitet wird (Reverse-Modus)</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>Port</code></td>
+<td>Port, auf dem gelauscht wird (<code>0</code> = beliebiger freier Port)</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>Mode</code></td>
+<td><code>reverse</code>, <code>forward</code> oder <code>capture</code></td>
+<td><code>reverse</code></td>
+</tr>
+<tr>
+<td><code>Bind</code></td>
+<td>Adresse zum Binden (<code>0.0.0.0</code>, <code>localhost</code>, eine IP)</td>
+<td><code>0.0.0.0</code></td>
+</tr>
+<tr>
+<td><code>DecryptHttps</code></td>
+<td>Forward-Modus: HTTPS mit Midways CA entschlüsseln</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Response__Status</code>, <code>Response__ContentType</code>, <code>Response__Body</code></td>
+<td>Capture-Modus: die Antwort</td>
+<td><code>200</code>, <code>application/json</code>, <code>{"ok":true}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Listener aus der Konfiguration werden bei jedem Start neu angelegt und nicht gespeichert; in der Oberfläche angelegte Listener landen in <code>/data/listeners.json</code>. Mehr unter <a href="listeners.html">Listener</a>.</p>
+<h2 id="regeln-und-einstellungen-aus-der-umgebung">Regeln und Einstellungen aus der Umgebung<a class="headerlink" href="#regeln-und-einstellungen-aus-der-umgebung" title="Permanent link">#</a></h2>
+<p><code>MIDWAY_RULES</code> nimmt ein JSON-Array von <a href="rules.html">Regeln</a>. Sie erscheinen als <code>config</code>-Regeln und werden bei jedem Start neu aufgebaut; eine ungültige Regel wird im Log gemeldet und übersprungen.</p>
+<pre><code class="language-bash">-e MIDWAY_RULES='[{&quot;name&quot;:&quot;slow orders&quot;,&quot;when&quot;:&quot;POST /orders/**&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;delay&quot;,&quot;ms&quot;:800}]},
+                 {&quot;when&quot;:&quot;GET /prices/**&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;mock&quot;,&quot;status&quot;:200,&quot;body&quot;:&quot;{\&quot;price\&quot;:9.99}&quot;,&quot;contentType&quot;:&quot;application/json&quot;}]}]'
+</code></pre>
+<p>Einstellungen lassen sich mit <code>Midway__Settings__&lt;Name&gt;</code> vorbelegen – beim Start über die gespeicherten gelegt, aber selbst nicht gespeichert:</p>
+<pre><code class="language-bash">-e Midway__Settings__BreakpointTimeoutSeconds=300 \
+-e Midway__Settings__MaxExchanges=20000 \
+-e Midway__Settings__Recording=true
+</code></pre>
+<p>Alle Variablen stehen unter <a href="configuration.html">Konfiguration</a>.</p>
+<h2 id="docker-compose">docker compose<a class="headerlink" href="#docker-compose" title="Permanent link">#</a></h2>
+<p>Midway zwischen zwei Diensten eines Compose-Stacks: <code>web</code> ruft <code>http://midway:9001</code> statt <code>http://api:8080</code> auf.</p>
+<pre><code class="language-yaml">services:
+  api:
+    image: my-company/api
+  web:
+    image: my-company/web
+    environment:
+      Api__BaseUrl: http://midway:9001        # vorher http://api:8080
+  midway:
+    image: ghcr.io/fgilde/midway
+    ports:
+      - &quot;8080:8080&quot;                           # die Oberfläche
+    environment:
+      Midway__Routes__api__Target: http://api:8080
+      Midway__Routes__api__Port: &quot;9001&quot;
+      MIDWAY_TITLE: shop — local stack
+    volumes:
+      - midway-data:/data
+volumes:
+  midway-data:
+</code></pre>
+<p>Der Listener-Port muss nicht veröffentlicht werden, wenn ihn nur andere Container nutzen.</p>
+<h2 id="ausgehender-traffic-über-den-forward-proxy">Ausgehender Traffic über den Forward-Proxy<a class="headerlink" href="#ausgehender-traffic-über-den-forward-proxy" title="Permanent link">#</a></h2>
+<p>Um zu sehen, was ein Dienst im Container nach außen schickt, startest du einen Forward-Listener und setzt die Proxy-Variablen dieses Dienstes:</p>
+<pre><code class="language-yaml">  midway:
+    command: [&quot;--forward&quot;, &quot;8888&quot;]
+  worker:
+    environment:
+      HTTP_PROXY: http://midway:8888
+      HTTPS_PROXY: http://midway:8888
+      NO_PROXY: localhost,127.0.0.1,api
+</code></pre>
+<p>HTTPS wird entschlüsselt, wenn der Client Midways Zertifizierungsstelle vertraut; sonst wird es getunnelt und als ein einzelner <code>tunnel</code>-Austausch aufgezeichnet. Siehe <a href="https.html">HTTPS &amp; Forward-Proxy</a>.</p>
+<h2 id="absichern">Absichern<a class="headerlink" href="#absichern" title="Permanent link">#</a></h2>
+<p>Ein Container auf einem gemeinsam genutzten Rechner sollte nicht für alle offen sein. Die Anmeldung ist aus, bis du sie konfigurierst:</p>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_USER=admin -e MIDWAY_PASSWORD='change-me' \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p>Mehrere Benutzer mit Rollen, OpenID Connect (Keycloak, Entra ID …) und API-Keys für Skripte beschreibt <a href="authentication.html">Anmeldung</a>.</p>
+<h2 id="hinter-einem-reverse-proxy">Hinter einem Reverse-Proxy<a class="headerlink" href="#hinter-einem-reverse-proxy" title="Permanent link">#</a></h2>
+<p>Wenn Midway hinter nginx, Traefik, Caddy oder einem Cloud-Load-Balancer läuft, der TLS terminiert:</p>
+<ul>
+<li>Setze <strong><code>ASPNETCORE_FORWARDEDHEADERS_ENABLED=true</code></strong>. Midway beachtet dann <code>X-Forwarded-Proto</code>/<code>X-Forwarded-For</code>, OpenID-Connect-Redirect-URIs werden mit <code>https://</code> gebaut, und Client-IPs stimmen.</li>
+<li>Den Live-Stream <code>GET /api/events</code> (Server-Sent Events) nicht puffern. Midway sendet <code>X-Accel-Buffering: no</code>, was nginx beachtet; andere Proxys brauchen für diesen Pfad eventuell ausgeschaltetes Buffering.</li>
+<li>Listener-Ports sind eigene Server; leite sie getrennt weiter (oder halte sie intern).</li>
+</ul>
+<pre><code class="language-nginx">location / {
+    proxy_pass http://midway:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_http_version 1.1;
+    proxy_read_timeout 1h;   # der Live-Stream bleibt offen
+}
+</code></pre>
+<h2 id="das-image-selbst-bauen">Das Image selbst bauen<a class="headerlink" href="#das-image-selbst-bauen" title="Permanent link">#</a></h2>
+<p>Aus einem Checkout des Repositorys:</p>
+<pre><code class="language-bash">docker build -t midway .
+docker run --rm -p 8080:8080 midway
+</code></pre>
+<p>Der Build kompiliert Oberfläche (Node.js) und Server im SDK-Image und liefert nur das ASP.NET-Runtime-Image aus.</p>
+<nav class="pager"><a href="getting-started.html"><small>Zurück</small>Erste Schritte</a><a class="next" href="aspire.html"><small>Weiter</small>.NET Aspire</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

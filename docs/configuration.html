@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/configuration.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/configuration.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html" class="active">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">#</a></h1>
+<p>Midway is configured on the command line, by environment variables, and at runtime in the UI. Everything in this page can also be set from an Aspire app host (see <a href="aspire.html">.NET Aspire</a>).</p>
+<h2 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">#</a></h2>
+<pre><code class="language-text">midway [options]
+midway hash-password &lt;password&gt;      print a hash for MIDWAY_USERS
+
+  --ui &lt;port&gt;                 port of the UI and API (default 4180, or ASPNETCORE_URLS)
+  --listen &lt;port&gt;=&lt;url&gt;       reverse proxy: everything sent to &lt;port&gt; goes to &lt;url&gt; (repeatable)
+  --forward &lt;port&gt;            forward proxy (set it as HTTP(S)_PROXY)
+  --capture &lt;port&gt;            request bin: answers every request itself with 200
+  --data &lt;dir&gt;                data directory (rules, listeners, settings, CA)
+  --help
+</code></pre>
+<pre><code class="language-bash">midway --listen 9001=http://localhost:5123 --listen 9002=https://payments.internal --forward 8888 --capture 9100
+</code></pre>
+<ul>
+<li>Listeners from the command line are named <code>listen-&lt;port&gt;</code>, <code>forward-&lt;port&gt;</code>, <code>capture-&lt;port&gt;</code> (use them in filters: <code>listener:listen-9001</code>). They are recreated on every start and not saved.</li>
+<li><code>--ui &lt;port&gt;</code> binds the UI to <code>http://localhost:&lt;port&gt;</code> only. To listen on all interfaces use <code>ASPNETCORE_URLS=http://0.0.0.0:4180</code> instead (that is what the Docker image does on port 8080).</li>
+<li>Generic ASP.NET Core host options of the form <code>--name=value</code> (e.g. <code>--environment=Development</code>) are passed through.</li>
+<li>Installed as a tool (<code>dotnet tool install -g Midway</code>) the command is <code>midway</code>; from source, <code>dotnet run -c Release --project src/Midway.Server -- &lt;options&gt;</code>; in Docker, append the options after the image name.</li>
+</ul>
+<h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">#</a></h2>
+<h3 id="general">General<a class="headerlink" href="#general" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>variable</th>
+<th>meaning</th>
+<th>default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ASPNETCORE_URLS</code></td>
+<td>where the UI and API listen</td>
+<td><code>http://localhost:4180</code>; image: <code>http://0.0.0.0:8080</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_DATA</code></td>
+<td>data directory: <code>rules.json</code>, <code>listeners.json</code>, <code>settings.json</code>, <code>ca/</code>, <code>keys/</code></td>
+<td>image: <code>/data</code>; otherwise <code>%LOCALAPPDATA%\Midway</code>, <code>~/Library/Application Support/Midway</code>, <code>~/.local/share/Midway</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_TITLE</code></td>
+<td>title shown in the UI header</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>MIDWAY_RULES</code></td>
+<td>JSON array of <a href="rules.html">rules</a>, seeded as <code>config</code> rules on every start</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>MIDWAY_DASHBOARD_URL</code></td>
+<td>Aspire dashboard base URL; trace ids in the UI link to <code>&lt;url&gt;/traces/detail/&lt;traceId&gt;</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>ASPNETCORE_FORWARDEDHEADERS_ENABLED</code></td>
+<td><code>true</code> behind a TLS-terminating reverse proxy</td>
+<td><code>false</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>--data</code> on the command line wins over <code>MIDWAY_DATA</code>.</p>
+<h3 id="listeners">Listeners<a class="headerlink" href="#listeners" title="Permanent link">#</a></h3>
+<p><code>Midway__Routes__&lt;name&gt;__&lt;setting&gt;</code> — one group per listener; <code>&lt;name&gt;</code> becomes its name and id.</p>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>meaning</th>
+<th>default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Target</code></td>
+<td>reverse: base URL to forward to</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>Port</code></td>
+<td>port, <code>0</code> = any free</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>Mode</code></td>
+<td><code>reverse</code>, <code>forward</code>, <code>capture</code></td>
+<td><code>reverse</code></td>
+</tr>
+<tr>
+<td><code>Bind</code></td>
+<td><code>0.0.0.0</code>, <code>localhost</code> or an IP</td>
+<td><code>0.0.0.0</code></td>
+</tr>
+<tr>
+<td><code>DecryptHttps</code></td>
+<td>forward: decrypt HTTPS with Midway's CA</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Response__Status</code> / <code>Response__ContentType</code> / <code>Response__Body</code></td>
+<td>capture: the answer</td>
+<td><code>200</code> / <code>application/json</code> / <code>{"ok":true}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Example: <code>Midway__Routes__api__Target=http://localhost:5123</code>, <code>Midway__Routes__api__Port=9001</code>. More in <a href="listeners.html">Listeners</a>.</p>
+<h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">#</a></h3>
+<p><code>Midway__Settings__&lt;Name&gt;</code> presets a setting at start, on top of the saved ones, without saving it.</p>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>meaning</th>
+<th>default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MaxExchanges</code></td>
+<td>exchanges kept in memory; the oldest go first (10 – 1 000 000)</td>
+<td><code>5000</code></td>
+</tr>
+<tr>
+<td><code>MaxBodyBytes</code></td>
+<td>bytes of each body that are <strong>stored</strong> — bodies are always forwarded in full (1 KB – 512 MB)</td>
+<td><code>2097152</code> (2 MB)</td>
+</tr>
+<tr>
+<td><code>BreakAll</code></td>
+<td>pause every request</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>BreakpointTimeoutSeconds</code></td>
+<td>a paused exchange continues unchanged after this; <code>0</code> = never (max 24 h)</td>
+<td><code>120</code></td>
+</tr>
+<tr>
+<td><code>IgnoreUpstreamCertificateErrors</code></td>
+<td>accept any certificate from upstream (dev certificates)</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Recording</code></td>
+<td>store exchanges; <code>false</code> still proxies and runs rules</td>
+<td><code>true</code></td>
+</tr>
+</tbody>
+</table>
+<p>The same settings are editable in the UI (gear icon, admins only) and via <code>GET</code>/<code>PUT /api/settings</code>, where they are camelCase: <code>maxExchanges</code>, <code>maxBodyBytes</code>, <code>breakAll</code>, <code>breakpointTimeoutSeconds</code>, <code>ignoreUpstreamCertificateErrors</code>, <code>recording</code>.</p>
+<h3 id="sign-in">Sign-in<a class="headerlink" href="#sign-in" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>variable</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MIDWAY_USER</code>, <code>MIDWAY_PASSWORD</code></td>
+<td>one <code>admin</code> account</td>
+</tr>
+<tr>
+<td><code>MIDWAY_USERS</code></td>
+<td><code>name:role:secret;…</code> — secret in clear text or <code>pbkdf2$…</code> from <code>midway hash-password</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_API_KEY</code></td>
+<td>key for automation: header <code>X-Midway-Key</code> or <code>?key=</code>, acts as <code>admin</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_AUTHORITY</code>, <code>MIDWAY_OIDC_CLIENT_ID</code>, <code>MIDWAY_OIDC_CLIENT_SECRET</code></td>
+<td>OpenID Connect provider</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_SCOPES</code></td>
+<td>default <code>openid profile email</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_LABEL</code></td>
+<td>button text, default <code>Sign in with SSO</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_CALLBACK_PATH</code></td>
+<td>default <code>/signin-oidc</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_REQUIRE_HTTPS</code></td>
+<td><code>false</code> for a provider on plain http</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_ADMINS</code>, <code>MIDWAY_OIDC_EDITORS</code>, <code>MIDWAY_OIDC_VIEWERS</code></td>
+<td>groups, roles or e-mails per role</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_DEFAULT_ROLE</code></td>
+<td><code>viewer</code> (default), <code>editor</code>, <code>admin</code>, <code>none</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_REQUIRE_AUTH</code></td>
+<td><code>true</code>: refuse to start without any sign-in method</td>
+</tr>
+</tbody>
+</table>
+<p>Explained with examples in <a href="authentication.html">Sign-in</a>.</p>
+<h3 id="opentelemetry">OpenTelemetry<a class="headerlink" href="#opentelemetry" title="Permanent link">#</a></h3>
+<p>When <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set, Midway exports its own traces — one span per proxied exchange, plus the outgoing HTTP call — via OTLP. The standard <code>OTEL_*</code> variables apply (<code>OTEL_SERVICE_NAME</code> defaults to <code>midway</code>). Midway also reads the W3C <code>traceparent</code> header of each request, shows its trace id, and makes it filterable (<code>trace:&lt;id&gt;</code>).</p>
+<h2 id="what-is-saved-where">What is saved where<a class="headerlink" href="#what-is-saved-where" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>what</th>
+<th>saved</th>
+<th>where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>rules created in the UI/API</td>
+<td>yes</td>
+<td><code>rules.json</code></td>
+</tr>
+<tr>
+<td>config rules (<code>MIDWAY_RULES</code>, app host)</td>
+<td>only their enabled state and position</td>
+<td><code>rules.json</code></td>
+</tr>
+<tr>
+<td>listeners created in the UI/API</td>
+<td>yes</td>
+<td><code>listeners.json</code></td>
+</tr>
+<tr>
+<td>config listeners (CLI, environment, app host)</td>
+<td>no</td>
+<td>—</td>
+</tr>
+<tr>
+<td>settings</td>
+<td>yes (presets from <code>Midway__Settings__*</code> are not)</td>
+<td><code>settings.json</code></td>
+</tr>
+<tr>
+<td>certificate authority</td>
+<td>yes</td>
+<td><code>ca/</code></td>
+</tr>
+<tr>
+<td>sign-in session keys</td>
+<td>yes</td>
+<td><code>keys/</code></td>
+</tr>
+<tr>
+<td>recorded exchanges</td>
+<td>no — memory only; export them as HAR</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<nav class="pager"><a href="authentication.html"><small>Previous</small>Sign-in</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

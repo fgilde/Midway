@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/docker.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/docker.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html" class="active">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="docker">Docker<a class="headerlink" href="#docker" title="Permanent link">#</a></h1>
+<p>The image <code>ghcr.io/fgilde/midway</code> runs Midway without .NET or Aspire on the machine: on your laptop, in a compose stack, on a shared dev server, or in CI.</p>
+<h2 id="run-it">Run it<a class="headerlink" href="#run-it" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">docker run -d --name midway -p 8080:8080 -v midway-data:/data ghcr.io/fgilde/midway
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>what</th>
+<th>where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI and API</td>
+<td>port <strong>8080</strong> (<code>ASPNETCORE_URLS=http://0.0.0.0:8080</code>)</td>
+</tr>
+<tr>
+<td>data (rules, UI listeners, settings, CA, sign-in keys)</td>
+<td><strong><code>/data</code></strong> — mount a volume so it survives updates</td>
+</tr>
+<tr>
+<td>listeners</td>
+<td>any port you give them; publish each one with <code>-p</code></td>
+</tr>
+<tr>
+<td>health check</td>
+<td><code>GET /api/health</code> → <code>{"status":"ok"}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Everything after the image name is passed to Midway, so the <a href="configuration.html#command-line">command line</a> works as is:</p>
+<pre><code class="language-bash">docker run --rm -p 8080:8080 -p 9001:9001 -p 8888:8888 -v midway-data:/data \
+  ghcr.io/fgilde/midway \
+  --listen 9001=http://host.docker.internal:5123 \
+  --forward 8888
+</code></pre>
+<blockquote>
+<p>Do not pass <code>--ui</code> in a container: it binds the UI to <code>localhost</code> inside the container, where nobody can reach it. Change the UI port with <code>-e ASPNETCORE_URLS=http://0.0.0.0:&lt;port&gt;</code> instead.</p>
+</blockquote>
+<h3 id="reaching-services-on-your-machine">Reaching services on your machine<a class="headerlink" href="#reaching-services-on-your-machine" title="Permanent link">#</a></h3>
+<p>From inside the container, <code>localhost</code> is the container. Use <code>host.docker.internal</code> for the host. Docker Desktop (Windows, macOS) knows that name; on Linux add it yourself:</p>
+<pre><code class="language-bash">docker run --add-host=host.docker.internal:host-gateway ...
+</code></pre>
+<p>Also make sure the service listens on more than <code>127.0.0.1</code> when Midway calls it from a container on Linux.</p>
+<h2 id="listeners-from-the-environment">Listeners from the environment<a class="headerlink" href="#listeners-from-the-environment" title="Permanent link">#</a></h2>
+<p>Instead of command-line flags, describe listeners with <code>Midway__Routes__&lt;name&gt;__&lt;setting&gt;</code> variables. <code>&lt;name&gt;</code> becomes the listener's name (and id).</p>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -p 9001:9001 -p 9100:9100 -v midway-data:/data \
+  -e Midway__Routes__api__Target=http://host.docker.internal:5123 \
+  -e Midway__Routes__api__Port=9001 \
+  -e Midway__Routes__hooks__Mode=capture \
+  -e Midway__Routes__hooks__Port=9100 \
+  -e Midway__Routes__hooks__Response__Status=202 \
+  ghcr.io/fgilde/midway
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>meaning</th>
+<th>default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Target</code></td>
+<td>base URL to forward to (reverse mode)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>Port</code></td>
+<td>port to listen on (<code>0</code> = any free port)</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>Mode</code></td>
+<td><code>reverse</code>, <code>forward</code> or <code>capture</code></td>
+<td><code>reverse</code></td>
+</tr>
+<tr>
+<td><code>Bind</code></td>
+<td>address to bind (<code>0.0.0.0</code>, <code>localhost</code>, an IP)</td>
+<td><code>0.0.0.0</code></td>
+</tr>
+<tr>
+<td><code>DecryptHttps</code></td>
+<td>forward mode: decrypt HTTPS with Midway's CA</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Response__Status</code>, <code>Response__ContentType</code>, <code>Response__Body</code></td>
+<td>capture mode: the answer</td>
+<td><code>200</code>, <code>application/json</code>, <code>{"ok":true}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Listeners from configuration are recreated on every start and are not saved; listeners created in the UI are saved in <code>/data/listeners.json</code>. More in <a href="listeners.html">Listeners</a>.</p>
+<h2 id="rules-and-settings-from-the-environment">Rules and settings from the environment<a class="headerlink" href="#rules-and-settings-from-the-environment" title="Permanent link">#</a></h2>
+<p><code>MIDWAY_RULES</code> takes a JSON array of <a href="rules.html">rules</a>. They appear as <code>config</code> rules and are rebuilt on every start; an invalid one is reported in the log and skipped.</p>
+<pre><code class="language-bash">-e MIDWAY_RULES='[{&quot;name&quot;:&quot;slow orders&quot;,&quot;when&quot;:&quot;POST /orders/**&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;delay&quot;,&quot;ms&quot;:800}]},
+                 {&quot;when&quot;:&quot;GET /prices/**&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;mock&quot;,&quot;status&quot;:200,&quot;body&quot;:&quot;{\&quot;price\&quot;:9.99}&quot;,&quot;contentType&quot;:&quot;application/json&quot;}]}]'
+</code></pre>
+<p>Settings can be preset with <code>Midway__Settings__&lt;Name&gt;</code> — applied on top of the saved ones at start, not saved themselves:</p>
+<pre><code class="language-bash">-e Midway__Settings__BreakpointTimeoutSeconds=300 \
+-e Midway__Settings__MaxExchanges=20000 \
+-e Midway__Settings__Recording=true
+</code></pre>
+<p>All variables are listed in <a href="configuration.html">Configuration</a>.</p>
+<h2 id="docker-compose">docker compose<a class="headerlink" href="#docker-compose" title="Permanent link">#</a></h2>
+<p>Midway between two services of a compose stack: <code>web</code> calls <code>http://midway:9001</code> instead of <code>http://api:8080</code>.</p>
+<pre><code class="language-yaml">services:
+  api:
+    image: my-company/api
+  web:
+    image: my-company/web
+    environment:
+      Api__BaseUrl: http://midway:9001        # was http://api:8080
+  midway:
+    image: ghcr.io/fgilde/midway
+    ports:
+      - &quot;8080:8080&quot;                           # the UI
+    environment:
+      Midway__Routes__api__Target: http://api:8080
+      Midway__Routes__api__Port: &quot;9001&quot;
+      MIDWAY_TITLE: shop — local stack
+    volumes:
+      - midway-data:/data
+volumes:
+  midway-data:
+</code></pre>
+<p>The listener port does not need to be published when only other containers use it.</p>
+<h2 id="outbound-traffic-through-the-forward-proxy">Outbound traffic through the forward proxy<a class="headerlink" href="#outbound-traffic-through-the-forward-proxy" title="Permanent link">#</a></h2>
+<p>To see what a containerised service sends to the outside world, start a forward listener and set the proxy variables of that service:</p>
+<pre><code class="language-yaml">  midway:
+    command: [&quot;--forward&quot;, &quot;8888&quot;]
+  worker:
+    environment:
+      HTTP_PROXY: http://midway:8888
+      HTTPS_PROXY: http://midway:8888
+      NO_PROXY: localhost,127.0.0.1,api
+</code></pre>
+<p>HTTPS is decrypted when the client trusts Midway's certificate authority, otherwise it is tunnelled and recorded as a single <code>tunnel</code> exchange. See <a href="https.html">HTTPS &amp; forward proxy</a>.</p>
+<h2 id="lock-it-down">Lock it down<a class="headerlink" href="#lock-it-down" title="Permanent link">#</a></h2>
+<p>A container on a shared machine should not be open to everybody. Sign-in is off until you configure it:</p>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_USER=admin -e MIDWAY_PASSWORD='change-me' \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p>Several users with roles, OpenID Connect (Keycloak, Entra ID …) and API keys for scripts are covered in <a href="authentication.html">Sign-in</a>.</p>
+<h2 id="behind-a-reverse-proxy">Behind a reverse proxy<a class="headerlink" href="#behind-a-reverse-proxy" title="Permanent link">#</a></h2>
+<p>Running Midway behind nginx, Traefik, Caddy or a cloud load balancer that terminates TLS:</p>
+<ul>
+<li>Set <strong><code>ASPNETCORE_FORWARDEDHEADERS_ENABLED=true</code></strong>. Midway then honours <code>X-Forwarded-Proto</code>/<code>X-Forwarded-For</code>, so OpenID Connect redirect URIs are built with <code>https://</code> and client IPs are right.</li>
+<li>Do not buffer the live stream <code>GET /api/events</code> (server-sent events). Midway sends <code>X-Accel-Buffering: no</code>, which nginx honours; other proxies may need buffering switched off for that path.</li>
+<li>Listener ports are separate servers; route them separately (or keep them internal).</li>
+</ul>
+<pre><code class="language-nginx">location / {
+    proxy_pass http://midway:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_http_version 1.1;
+    proxy_read_timeout 1h;   # the live stream stays open
+}
+</code></pre>
+<h2 id="build-the-image-yourself">Build the image yourself<a class="headerlink" href="#build-the-image-yourself" title="Permanent link">#</a></h2>
+<p>From a checkout of the repository:</p>
+<pre><code class="language-bash">docker build -t midway .
+docker run --rm -p 8080:8080 midway
+</code></pre>
+<p>The build compiles the UI (Node.js) and the server in the SDK image and ships only the ASP.NET runtime image.</p>
+<nav class="pager"><a href="getting-started.html"><small>Previous</small>Getting started</a><a class="next" href="aspire.html"><small>Next</small>.NET Aspire</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

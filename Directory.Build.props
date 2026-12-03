@@ -1,0 +1,33 @@
+<Project>
+
+  <!-- One version for everything the repository builds: <base>.<CI run> on master, the tag on a
+       release, <base>-dev for a local build. The commit rides in the informational version so a
+       running instance can say which build it is. -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <MidwayBuild Condition="'$(MidwayBuild)' == ''">0</MidwayBuild>
+    <MidwayCommit Condition="'$(MidwayCommit)' == ''">local</MidwayCommit>
+    <MidwayBase Condition="'$(MidwayBase)' == ''">0.1.0</MidwayBase>
+
+    <VersionPrefix Condition="'$(MidwayVersion)' != ''">$(MidwayVersion)</VersionPrefix>
+    <VersionPrefix Condition="'$(MidwayVersion)' == '' AND '$(MidwayBuild)' != '0'">$(MidwayBase).$(MidwayBuild)</VersionPrefix>
+    <VersionPrefix Condition="'$(MidwayVersion)' == '' AND '$(MidwayBuild)' == '0'">$(MidwayBase)</VersionPrefix>
+    <VersionSuffix Condition="'$(MidwayVersion)' == '' AND '$(MidwayBuild)' == '0'">dev</VersionSuffix>
+    <InformationalVersion Condition="'$(MidwayVersion)' != ''">$(MidwayVersion)+$(MidwayCommit)</InformationalVersion>
+    <InformationalVersion Condition="'$(MidwayVersion)' == '' AND '$(MidwayBuild)' == '0'">$(MidwayBase)-dev+$(MidwayCommit)</InformationalVersion>
+    <InformationalVersion Condition="'$(MidwayVersion)' == '' AND '$(MidwayBuild)' != '0'">$(MidwayBase).$(MidwayBuild)+$(MidwayCommit)</InformationalVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Authors>Florian Gilde</Authors>
+    <Copyright>Florian Gilde</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://fgilde.github.io/Midway/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/fgilde/Midway</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+</Project>

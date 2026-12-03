@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listener · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../listeners.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../listeners.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html" class="active">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="listener">Listener<a class="headerlink" href="#listener" title="Permanent link">#</a></h1>
+<p>Ein Listener ist ein Port, auf dem Midway lauscht. Jeder Listener ist ein eigener kleiner Server, der zur Laufzeit gestartet und gestoppt wird, und jeder Request, den er empfängt, wird zu einem <strong>Austausch</strong> (Exchange) in der Liste.</p>
+<h2 id="drei-modi">Drei Modi<a class="headerlink" href="#drei-modi" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Modus</th>
+<th>was er tut</th>
+<th>wofür</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reverse</code></td>
+<td>leitet alles an <code>target</code> weiter, eine Basis-URL; der Pfad des Requests wird angehängt</td>
+<td>Midway vor einen einzelnen Dienst setzen</td>
+</tr>
+<tr>
+<td><code>forward</code></td>
+<td>ein klassischer HTTP-Proxy: Requests in Absolutform und <code>CONNECT</code></td>
+<td>alles, was ein Client sendet, eingetragen als <code>HTTP_PROXY</code>/<code>HTTPS_PROXY</code></td>
+</tr>
+<tr>
+<td><code>capture</code></td>
+<td>beantwortet jeden Request selbst mit einer festen Antwort</td>
+<td>ein Request-Bin für Webhooks und Callbacks</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reverse">Reverse<a class="headerlink" href="#reverse" title="Permanent link">#</a></h3>
+<pre><code class="language-text">Client ──&gt; http://localhost:9001/orders?x=1 ──&gt; Midway ──&gt; http://localhost:5123/orders?x=1
+</code></pre>
+<p>Das Ziel darf einen Pfad haben: Mit <code>target = http://api:8080/v2</code> geht ein Request an <code>/orders</code> an <code>/v2/orders</code>. Ziele mit <code>https://</code> funktionieren auch; Zertifikatsfehler upstream werden standardmäßig ignoriert (Entwicklungszertifikate), siehe die Einstellung <code>ignoreUpstreamCertificateErrors</code>.</p>
+<p>Auch WebSockets werden weitergereicht: Das Upgrade erscheint als ein Austausch der Art <code>websocket</code>, und seine Frames (Richtung, Typ, Größe, Text) werden darin aufgezeichnet.</p>
+<h3 id="forward">Forward<a class="headerlink" href="#forward" title="Permanent link">#</a></h3>
+<p>Ein Proxy, den Clients per Konfiguration benutzen. Einfache HTTP-Requests werden so aufgezeichnet, wie sie sind. Für HTTPS sendet der Client <code>CONNECT host:443</code>; mit <code>decryptHttps</code> (Standard) beantwortet Midway den TLS-Handshake mit einem Zertifikat seiner eigenen Zertifizierungsstelle und zeichnet jeden Request darin als normalen Austausch auf. Ohne – oder wenn der Client kein TLS spricht – werden die Bytes unverändert getunnelt und als ein Austausch der Art <code>tunnel</code> aufgezeichnet (nur Host, Dauer und Größe). Details und wie man der CA vertraut: <a href="https.html">HTTPS &amp; Forward-Proxy</a>.</p>
+<h3 id="capture">Capture<a class="headerlink" href="#capture" title="Permanent link">#</a></h3>
+<p>Beantwortet alles selbst – standardmäßig mit <code>200</code> und <code>{"ok":true}</code> als <code>application/json</code> – und zeichnet den Request auf. Die Antwort änderst du im Listener-Dialog oder über <code>response</code>:</p>
+<pre><code class="language-json">{ &quot;name&quot;: &quot;hooks&quot;, &quot;mode&quot;: &quot;capture&quot;, &quot;port&quot;: 9100,
+  &quot;response&quot;: { &quot;status&quot;: 202, &quot;contentType&quot;: &quot;text/plain&quot;, &quot;body&quot;: &quot;accepted&quot;, &quot;headers&quot;: [[&quot;X-Hook&quot;,&quot;1&quot;]] } }
+</code></pre>
+<p>Regeln gelten auch für Capture-Listener – so kannst du den „Webhook-Empfänger“ langsam machen oder scheitern lassen.</p>
+<h2 id="listener-anlegen">Listener anlegen<a class="headerlink" href="#listener-anlegen" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>wo</th>
+<th>Beispiel</th>
+<th>gespeichert?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Oberfläche</td>
+<td><strong>+ Listener</strong> in der Listener-Leiste</td>
+<td>ja, in <code>listeners.json</code></td>
+</tr>
+<tr>
+<td>Kommandozeile</td>
+<td><code>--listen 9001=http://localhost:5123</code>, <code>--forward 8888</code>, <code>--capture 9100</code></td>
+<td>nein, bei jedem Start neu</td>
+</tr>
+<tr>
+<td>Umgebung</td>
+<td><code>Midway__Routes__api__Target=http://localhost:5123</code>, <code>Midway__Routes__api__Port=9001</code></td>
+<td>nein, bei jedem Start neu</td>
+</tr>
+<tr>
+<td>API</td>
+<td><code>POST /api/listeners</code></td>
+<td>ja</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td><code>await midway.AddReverseListenerAsync("api", "http://localhost:5123")</code></td>
+<td>ja</td>
+</tr>
+<tr>
+<td>Aspire</td>
+<td><code>WithProxiedReference(api)</code> und Verwandte</td>
+<td>nein, bei jedem Start neu</td>
+</tr>
+</tbody>
+</table>
+<p>Listener aus der Konfiguration (Kommandozeile, Umgebung, App-Host) haben <code>source: "config"</code>. Du kannst sie in der Oberfläche bearbeiten, stoppen und starten, aber Änderungen halten nur bis zum nächsten Start. In der Oberfläche oder über die API angelegte Listener haben <code>source: "user"</code> und werden im Datenverzeichnis gespeichert.</p>
+<p>Die vollständige Liste der Einstellungen <code>Midway__Routes__&lt;name&gt;__*</code> steht unter <a href="docker.html#listener-aus-der-umgebung">Docker</a>.</p>
+<h2 id="das-listener-objekt">Das Listener-Objekt<a class="headerlink" href="#das-listener-objekt" title="Permanent link">#</a></h2>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;api&quot;, &quot;name&quot;: &quot;api&quot;, &quot;mode&quot;: &quot;reverse&quot;, &quot;port&quot;: 9001, &quot;bind&quot;: &quot;0.0.0.0&quot;,
+  &quot;target&quot;: &quot;http://localhost:5123&quot;, &quot;running&quot;: true, &quot;source&quot;: &quot;config&quot;, &quot;error&quot;: null,
+  &quot;decryptHttps&quot;: true }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Feld</th>
+<th>Bedeutung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Slug des Namens, eindeutig (<code>api</code>, <code>api-2</code> …); in Filtern als <code>listener:api</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Anzeigename</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>reverse</code>, <code>forward</code> oder <code>capture</code></td>
+</tr>
+<tr>
+<td><code>port</code></td>
+<td><code>0</code> wählt einen freien Port; der tatsächliche Port wird zurückgemeldet</td>
+</tr>
+<tr>
+<td><code>bind</code></td>
+<td>Adresse zum Binden: <code>0.0.0.0</code> (alle, Dual-Stack), <code>localhost</code> oder eine IP</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>Reverse-Modus: Basis-URL, an die weitergeleitet wird (Pflicht)</td>
+</tr>
+<tr>
+<td><code>decryptHttps</code></td>
+<td>Forward-Modus: HTTPS mit Midways CA entschlüsseln (Standard <code>true</code>)</td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td>Capture-Modus: <code>{status, contentType, body, headers}</code></td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td>ob er gestartet ist</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>config</code> oder <code>user</code></td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>der letzte Startfehler, z. B. Port belegt; <code>null</code>, wenn alles passt</td>
+</tr>
+</tbody>
+</table>
+<p>Ein Listener, dessen Port belegt ist, hält Midway nicht auf: Er bleibt mit <code>running: false</code> und gesetztem <code>error</code> in der Liste. Über die API antwortet <code>POST /api/listeners</code> in dem Fall mit <code>409</code> und <code>{error, listener}</code>.</p>
+<h2 id="nach-listener-filtern">Nach Listener filtern<a class="headerlink" href="#nach-listener-filtern" title="Permanent link">#</a></h2>
+<p>Jeder Austausch trägt die ID des Listeners, der ihn empfangen hat:</p>
+<pre><code class="language-text">listener:api status&gt;=500
+l:hooks
+</code></pre>
+<p>Aus einer HAR-Datei importierte Austausche bekommen den Listener <code>import</code>.</p>
+<nav class="pager"><a href="aspire.html"><small>Zurück</small>.NET Aspire</a><a class="next" href="filters.html"><small>Weiter</small>Filterausdrücke</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

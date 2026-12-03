@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erste Schritte · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../getting-started.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../getting-started.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html" class="active">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="erste-schritte">Erste Schritte<a class="headerlink" href="#erste-schritte" title="Permanent link">#</a></h1>
+<p>Midway installieren, vor einen Dienst setzen und den Traffic ansehen. Fünf Minuten.</p>
+<h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">#</a></h2>
+<p>Such dir eine Variante aus:</p>
+<table>
+<thead>
+<tr>
+<th>wie</th>
+<th>Befehl</th>
+<th>Oberfläche unter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker</td>
+<td><code>docker run --rm -p 8080:8080 -v midway-data:/data ghcr.io/fgilde/midway</code></td>
+<td><a href="http://localhost:8080">http://localhost:8080</a></td>
+</tr>
+<tr>
+<td>dotnet tool</td>
+<td><code>dotnet tool install -g Midway</code>, dann <code>midway</code></td>
+<td><a href="http://localhost:4180">http://localhost:4180</a></td>
+</tr>
+<tr>
+<td>.NET Aspire</td>
+<td><code>dotnet add package Nextended.Aspire.Hosting.Midway</code></td>
+<td>die Ressource <code>midway</code> im Dashboard</td>
+</tr>
+<tr>
+<td>aus dem Quellcode</td>
+<td><code>dotnet run -c Release --project src/Midway.Server</code></td>
+<td><a href="http://localhost:4180">http://localhost:4180</a></td>
+</tr>
+</tbody>
+</table>
+<p>Das dotnet tool und der Build aus dem Quellcode brauchen das .NET-10-SDK. Ein Release-Build baut auch die Oberfläche und braucht dafür Node.js (Debug-Builds lassen sie aus; beim Entwickeln liefert <code>npm run dev</code> in <code>web/</code> die Oberfläche). Details zu Docker stehen unter <a href="docker.html">Docker</a>, zu Aspire unter <a href="aspire.html">.NET Aspire</a>.</p>
+<h2 id="midway-vor-einen-dienst-setzen">Midway vor einen Dienst setzen<a class="headerlink" href="#midway-vor-einen-dienst-setzen" title="Permanent link">#</a></h2>
+<p>Angenommen, deine API läuft auf <code>http://localhost:5123</code>. Starte Midway mit einem <strong>Reverse-Listener</strong> auf Port 9001, der alles dorthin weiterleitet:</p>
+<pre><code class="language-bash">midway --listen 9001=http://localhost:5123
+</code></pre>
+<pre><code class="language-text">Midway 0.1.0  ·  UI http://localhost:4180  ·  data C:\Users\du\AppData\Local\Midway
+  reverse  :9001  http://localhost:5123
+  sign-in: off (open to everybody who can reach the UI)
+</code></pre>
+<p>Ruf jetzt <code>http://localhost:9001</code> auf, wo du bisher <code>:5123</code> aufgerufen hast:</p>
+<pre><code class="language-bash">curl -X POST http://localhost:9001/orders -H &quot;Content-Type: application/json&quot; -d '{&quot;sku&quot;:&quot;A-1&quot;,&quot;qty&quot;:2}'
+</code></pre>
+<p>Der Request erscheint sofort in der Oberfläche – mit Headern, Body, Response, Zeitmessung und Größe. Midway ändert nichts, solange keine Regel es verlangt.</p>
+<p>Listener lassen sich auch in der Oberfläche (<strong>+ Listener</strong>) oder über die <a href="api.html">API</a> anlegen. Jeder Listener ist ein eigener Server auf einem eigenen Port; siehe <a href="listeners.html">Listener</a>.</p>
+<h2 id="dinge-finden-filter">Dinge finden: Filter<a class="headerlink" href="#dinge-finden-filter" title="Permanent link">#</a></h2>
+<p>Tipp in die Filterleiste:</p>
+<pre><code class="language-text">POST /orders/**            Methode und Pfad
+status&gt;=400                Fehler
+duration&gt;500ms             langsame Aufrufe
+h.x-tenant:acme            ein Request-Header
+json.order.total&gt;100       ein Wert im JSON-Body des Requests
+timeout                    Freitext: URL, Header und Bodys
+</code></pre>
+<p>Nebeneinanderstehende Begriffe müssen alle zutreffen; <code>or</code>, <code>not</code>/<code>-</code> und Klammern funktionieren wie erwartet. Die vollständige Sprache steht unter <a href="filters.html">Filterausdrücke</a>. Der <strong>Filter-Baukasten</strong> baut dasselbe per Klick.</p>
+<h2 id="dinge-ändern-regeln">Dinge ändern: Regeln<a class="headerlink" href="#dinge-ändern-regeln" title="Permanent link">#</a></h2>
+<p>Eine Regel ist eine Bedingung plus Aktionen. Leg eine im Tab <strong>Regeln</strong> an oder bei einem beliebigen Austausch mit <strong>Regel anlegen</strong>. Ein paar typische:</p>
+<table>
+<thead>
+<tr>
+<th>Bedingung</th>
+<th>Aktion</th>
+<th>Ergebnis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /prices/**</code></td>
+<td>Mock 200 mit JSON</td>
+<td>die API wird nie aufgerufen</td>
+</tr>
+<tr>
+<td><code>POST /orders</code></td>
+<td>2000 ms verzögern</td>
+<td>Lade-Spinner testen</td>
+</tr>
+<tr>
+<td><code>path:/inventory/**</code></td>
+<td>mit 503 scheitern</td>
+<td>Fehlerbehandlung testen</td>
+</tr>
+<tr>
+<td><code>status:5xx</code></td>
+<td>Tag „boom“, rot</td>
+<td>Fehler fallen in der Liste auf</td>
+</tr>
+<tr>
+<td><code>PUT /cart/**</code></td>
+<td>Breakpoint beim Request</td>
+<td>anhalten, ändern, weiterschicken</td>
+</tr>
+</tbody>
+</table>
+<p>Alle Aktionen stehen unter <a href="rules.html">Regeln</a>, das Anhalten unter <a href="breakpoints.html">Breakpoints</a>.</p>
+<h2 id="weiteres-in-der-oberfläche">Weiteres in der Oberfläche<a class="headerlink" href="#weiteres-in-der-oberfläche" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Wiederholen</strong> schickt einen aufgezeichneten Request noch einmal; mit <strong>Ändern &amp; senden</strong> kannst du ihn vorher anpassen.</li>
+<li><strong>Request bauen</strong> schickt einen von Hand gebauten Request durch einen Listener (und seine Regeln).</li>
+<li><strong>Export</strong> lädt den Traffic (alles oder gefiltert) als HAR oder Midway-JSON herunter; HAR-Dateien lassen sich wieder importieren.</li>
+<li><strong>Alles anhalten</strong> hält jeden Request an, bis du es wieder ausschaltest.</li>
+<li><strong>Aufzeichnung</strong> aus: Midway proxyt weiter und wendet Regeln an, speichert aber nichts.</li>
+<li>Jeden Request als <strong>cURL</strong>-Befehl kopieren.</li>
+<li>Die Oberfläche spricht Deutsch und Englisch (Umschalter oben rechts).</li>
+</ul>
+<h2 id="wo-midway-seine-daten-ablegt">Wo Midway seine Daten ablegt<a class="headerlink" href="#wo-midway-seine-daten-ablegt" title="Permanent link">#</a></h2>
+<p>Regeln, in der Oberfläche angelegte Listener, Einstellungen und die HTTPS-Zertifizierungsstelle liegen im Datenverzeichnis: <code>--data &lt;dir&gt;</code>, die Variable <code>MIDWAY_DATA</code>, <code>/data</code> im Container, sonst dein lokaler Anwendungsdatenordner (<code>%LOCALAPPDATA%\Midway</code> unter Windows, <code>~/Library/Application Support/Midway</code> unter macOS, <code>~/.local/share/Midway</code> unter Linux). Der aufgezeichnete Traffic liegt nur im Speicher – standardmäßig die neuesten 5000 Austausche.</p>
+<h2 id="weiter">Weiter<a class="headerlink" href="#weiter" title="Permanent link">#</a></h2>
+<ul>
+<li><a href="docker.html">Docker</a> – als Container betreiben, mit Listenern und Regeln aus der Umgebung.</li>
+<li><a href="aspire.html">.NET Aspire</a> – zwischen die Dienste einer Aspire-App setzen.</li>
+<li><a href="testing.html">Tests</a> – aus Integrationstests heraus nutzen.</li>
+</ul>
+<nav class="pager"><a href="index.html"><small>Zurück</small>Überblick</a><a class="next" href="docker.html"><small>Weiter</small>Docker</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

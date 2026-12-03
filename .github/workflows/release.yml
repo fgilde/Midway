@@ -1,0 +1,55 @@
+name: Release packages
+
+# On a v* tag: Midway.Client (test API) and the `midway` dotnet tool to nuget.org, attached to a
+# GitHub release as well.
+#
+# Publishing uses NuGet Trusted Publishing (OIDC), no API key is stored. One-time setup on
+# nuget.org: account > Trusted Publishing > add a policy: owner fgilde, repository Midway,
+# workflow file release.yml.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write   # NuGet Trusted Publishing
+
+jobs:
+  nuget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "MIDWAY_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: dotnet test
+      - run: >
+          dotnet pack src/Midway.Client -c Release -o out
+          -p:MidwayVersion=${{ env.MIDWAY_VERSION }} -p:MidwayCommit=${{ github.sha }} -p:MidwayBuild=${{ github.run_number }}
+      - run: >
+          dotnet pack src/Midway.Server -c Release -o out
+          -p:MidwayVersion=${{ env.MIDWAY_VERSION }} -p:MidwayCommit=${{ github.sha }} -p:MidwayBuild=${{ github.run_number }}
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          files: out/*.nupkg
+          generate_release_notes: true
+      - name: NuGet login (Trusted Publishing)
+        id: login
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: NuGet/login@v1
+        with:
+          user: fgilde
+      - name: Push to nuget.org
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          for p in out/*.nupkg; do
+            dotnet nuget push "$p" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done

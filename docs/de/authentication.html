@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmeldung · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../authentication.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../authentication.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html" class="active">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="anmeldung">Anmeldung<a class="headerlink" href="#anmeldung" title="Permanent link">#</a></h1>
+<p>Die Anmeldung ist optional. <strong>Ohne Konfiguration ist Midway offen</strong>: kein Anmeldebildschirm, jeder, der die Oberfläche erreicht, ist <code>admin</code>. Auf deinem eigenen Rechner ist das in Ordnung. Sobald Midway auf einem gemeinsamen Server, auf dem Docker-Host eines Teams oder hinter einer öffentlichen URL läuft, konfiguriere eine der folgenden Methoden.</p>
+<table>
+<thead>
+<tr>
+<th>du willst</th>
+<th>konfiguriere</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ein Passwort</td>
+<td><code>MIDWAY_USER</code> + <code>MIDWAY_PASSWORD</code></td>
+</tr>
+<tr>
+<td>mehrere Personen mit unterschiedlichen Rechten</td>
+<td><code>MIDWAY_USERS</code></td>
+</tr>
+<tr>
+<td>den Firmen-Login (Entra ID, Keycloak, Auth0, Google …)</td>
+<td><code>MIDWAY_OIDC_*</code></td>
+</tr>
+<tr>
+<td>Skripte, CI, Tests</td>
+<td><code>MIDWAY_API_KEY</code></td>
+</tr>
+</tbody>
+</table>
+<p>Sie lassen sich beliebig kombinieren: Passwörter und SSO auf demselben Anmeldebildschirm, dazu ein Key für die Automatisierung.</p>
+<h2 id="was-sich-mit-anmeldung-ändert">Was sich mit Anmeldung ändert<a class="headerlink" href="#was-sich-mit-anmeldung-ändert" title="Permanent link">#</a></h2>
+<p>Sobald <strong>ein</strong> Konto, ein OIDC-Provider oder ein API-Key konfiguriert ist, braucht jeder <code>/api</code>-Aufruf eine angemeldete Sitzung (ein Cookie, <code>midway.auth</code>, 7 Tage gültig, gleitend verlängert) oder den API-Key. Ausnahmen, immer offen:</p>
+<ul>
+<li><code>GET /api/health</code> – für Health-Checks</li>
+<li><code>/api/auth/*</code> – zum Anmelden</li>
+<li><code>GET /api/ca.crt</code> – das CA-Zertifikat ist ohnehin öffentlich</li>
+</ul>
+<p>Die Oberfläche zeigt beim ersten <code>401</code> ihren Anmeldebildschirm: ein Formular für Benutzer und Passwort, wenn Konten existieren, einen SSO-Button, wenn ein Provider konfiguriert ist. Danach zeigt die Kopfzeile Benutzer und Rolle mit einer Abmelde-Aktion, und die Oberfläche blendet aus, was die Rolle nicht darf.</p>
+<p>Die <strong>Listener selbst sind nicht geschützt</strong> – sie sind Proxys und reichen Traffic so weiter, wie es die Dienste dahinter tun würden. Halte Listener-Ports bei Bedarf intern.</p>
+<h2 id="rollen">Rollen<a class="headerlink" href="#rollen" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Rolle</th>
+<th>darf</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin</code></td>
+<td>alles: Listener, Einstellungen, Regeln, Breakpoints, Leeren</td>
+</tr>
+<tr>
+<td><code>editor</code></td>
+<td>Regeln, Breakpoints, Request bauen und wiederholen, Leeren, Import – keine Listener oder Einstellungen</td>
+</tr>
+<tr>
+<td><code>viewer</code></td>
+<td>nur lesen: die Liste, Details, Export, den Live-Stream</td>
+</tr>
+</tbody>
+</table>
+<p>Ein Aufruf oberhalb der eigenen Rolle wird mit <code>403</code> und <code>{"error": "needs the editor role (you are viewer)"}</code> beantwortet; ohne Sitzung mit <code>401</code>.</p>
+<h2 id="ein-passwort">Ein Passwort<a class="headerlink" href="#ein-passwort" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_USER=admin \
+  -e MIDWAY_PASSWORD='ein-langes-geheimes-passwort' \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p>Das ergibt ein Konto mit der Rolle <code>admin</code>. Benutzernamen sind unabhängig von Groß-/Kleinschreibung.</p>
+<h2 id="mehrere-benutzer">Mehrere Benutzer<a class="headerlink" href="#mehrere-benutzer" title="Permanent link">#</a></h2>
+<p><code>MIDWAY_USERS</code> nimmt Einträge der Form <code>name:rolle:geheimnis</code>, getrennt durch <code>;</code>. Das Geheimnis ist alles nach dem zweiten <code>:</code> – entweder das Passwort im Klartext oder ein Hash.</p>
+<pre><code class="language-bash">-e MIDWAY_USERS='ada:admin:pw-for-ada;dev:editor:pw-for-dev;qa:viewer:pw-for-qa'
+</code></pre>
+<p>Besser: Hashes statt Passwörter ablegen. Midway erzeugt einen für dich:</p>
+<pre><code class="language-bash">midway hash-password 'pw-for-ada'
+# oder mit Docker:
+docker run --rm ghcr.io/fgilde/midway hash-password 'pw-for-ada'
+</code></pre>
+<pre><code class="language-text">pbkdf2$210000$Qm3c…==$5jV2…=
+</code></pre>
+<p>Das Format ist <code>pbkdf2$&lt;iterationen&gt;$&lt;salt base64&gt;$&lt;hash base64&gt;</code> (PBKDF2 mit SHA-256, 32-Byte-Hash, standardmäßig 210 000 Iterationen). Setz ihn an die Stelle des Passworts:</p>
+<pre><code class="language-bash">-e MIDWAY_USERS='ada:admin:pbkdf2$210000$Qm3c…==$5jV2…=;qa:viewer:pbkdf2$210000$8sKd…==$Lx0q…='
+</code></pre>
+<blockquote>
+<p>Hashes enthalten <code>$</code>. In einer Shell gehören sie in <strong>einfache Anführungszeichen</strong>. In einer <code>docker-compose.yml</code> verdoppelst du jedes <code>$</code> (<code>$$</code>) – Compose würde sonst versuchen, sie zu ersetzen. In einer <code>.env</code>-Datei, die Compose liest, setzt du den Wert in einfache Anführungszeichen.</p>
+</blockquote>
+<pre><code class="language-yaml">services:
+  midway:
+    image: ghcr.io/fgilde/midway
+    environment:
+      MIDWAY_USERS: &quot;ada:admin:pbkdf2$$210000$$Qm3c…==$$5jV2…=;qa:viewer:pbkdf2$$210000$$8sKd…==$$Lx0q…=&quot;
+</code></pre>
+<p><code>MIDWAY_USER</code>/<code>MIDWAY_PASSWORD</code> und <code>MIDWAY_USERS</code> lassen sich zusammen verwenden. Ein fehlerhafter Eintrag (unbekannte Rolle, fehlendes Geheimnis) stoppt Midway beim Start mit einer klaren Meldung.</p>
+<h2 id="single-sign-on-mit-openid-connect">Single Sign-on mit OpenID Connect<a class="headerlink" href="#single-sign-on-mit-openid-connect" title="Permanent link">#</a></h2>
+<p>Midway meldet Benutzer über den Authorization-Code-Flow (mit PKCE) eines beliebigen OpenID-Connect-Providers an.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Bedeutung</th>
+<th>Standard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MIDWAY_OIDC_AUTHORITY</code></td>
+<td>die Issuer-URL des Providers</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_CLIENT_ID</code></td>
+<td>der beim Provider registrierte Client</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_CLIENT_SECRET</code></td>
+<td>sein Secret (bei einem Public Client weglassen)</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_SCOPES</code></td>
+<td>durch Leerzeichen getrennt</td>
+<td><code>openid profile email</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_LABEL</code></td>
+<td>Text des Anmelde-Buttons</td>
+<td><code>Sign in with SSO</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_CALLBACK_PATH</code></td>
+<td>der Redirect-Pfad</td>
+<td><code>/signin-oidc</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_REQUIRE_HTTPS</code></td>
+<td><code>false</code> erlaubt Provider-Metadaten über einfaches http</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_ADMINS</code></td>
+<td>Gruppen, Rollen oder E-Mail-Adressen, die <code>admin</code> bekommen</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_EDITORS</code></td>
+<td>… die <code>editor</code> bekommen</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_VIEWERS</code></td>
+<td>… die <code>viewer</code> bekommen</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_DEFAULT_ROLE</code></td>
+<td>alle anderen, die der Provider durchlässt: <code>viewer</code>, <code>editor</code>, <code>admin</code> oder <code>none</code> (abgewiesen)</td>
+<td><code>viewer</code></td>
+</tr>
+</tbody>
+</table>
+<p>Diese <strong>Redirect-URI</strong> registrierst du beim Provider:</p>
+<pre><code class="language-text">https://&lt;dein midway&gt;/signin-oidc
+</code></pre>
+<h3 id="rollenzuordnung">Rollenzuordnung<a class="headerlink" href="#rollenzuordnung" title="Permanent link">#</a></h3>
+<p>Die Listen sind durch Komma (oder Semikolon) getrennt und werden ohne Beachtung der Groß-/Kleinschreibung mit den Claims <code>groups</code>, <code>roles</code>, <code>role</code> und <code>email</code> des Benutzers verglichen. Die höchste zutreffende Rolle gewinnt; wer nirgends auftaucht, bekommt <code>MIDWAY_OIDC_DEFAULT_ROLE</code>. Mit <code>none</code> werden nicht zugeordnete Benutzer mit „Your account has no access to Midway.“ zurückgeschickt.</p>
+<pre><code class="language-bash">-e MIDWAY_OIDC_ADMINS='midway-admins,lead@example.com' \
+-e MIDWAY_OIDC_EDITORS='developers' \
+-e MIDWAY_OIDC_DEFAULT_ROLE=none
+</code></pre>
+<p>Sorge dafür, dass der Provider die Gruppen oder Rollen <strong>ins ID-Token oder in die Userinfo-Antwort</strong> schreibt – Midway liest beide.</p>
+<h3 id="keycloak">Keycloak<a class="headerlink" href="#keycloak" title="Permanent link">#</a></h3>
+<ol>
+<li>Leg in deinem Realm einen Client an: <em>Client type</em> OpenID Connect, <em>Client ID</em> <code>midway</code>, <em>Client authentication</em> an (vertraulich), <em>Standard flow</em> an.</li>
+<li><em>Valid redirect URIs</em>: <code>https://midway.example.com/signin-oidc</code> (lokal: <code>http://localhost:8080/signin-oidc</code>).</li>
+<li>Kopier das Secret aus <em>Credentials</em>.</li>
+<li>Für die Rollenzuordnung fügst du dem dedizierten Scope des Clients einen <em>Group Membership</em>-Mapper hinzu (Token-Claim-Name <code>groups</code>, <em>Full group path</em> aus) – oder einen <em>User Realm Role</em>-Mapper mit dem Claim-Namen <code>roles</code>.</li>
+</ol>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_OIDC_AUTHORITY=https://sso.example.com/realms/dev \
+  -e MIDWAY_OIDC_CLIENT_ID=midway \
+  -e MIDWAY_OIDC_CLIENT_SECRET='…' \
+  -e MIDWAY_OIDC_LABEL='Mit Keycloak anmelden' \
+  -e MIDWAY_OIDC_ADMINS=midway-admins \
+  -e MIDWAY_OIDC_EDITORS=developers \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p><strong>Ein lokales Keycloak über einfaches http</strong> (z. B. <code>http://localhost:8180</code>) braucht <code>MIDWAY_OIDC_REQUIRE_HTTPS=false</code>, sonst weigert sich Midway, die Metadaten des Providers zu laden. Lokal gibt es zwei weitere Stolpersteine:</p>
+<ul>
+<li>Der Issuer muss <strong>für den Browser und den Midway-Container dieselbe URL</strong> sein. <code>http://localhost:8180</code> ist im Container der Container selbst. Nimm einen Host-Namen, den beide auflösen (z. B. <code>host.docker.internal</code>, oder beide Container im selben Compose-Netz und Keycloaks <code>KC_HOSTNAME</code> auf einen Namen gesetzt, den auch der Browser erreicht).</li>
+<li>Die Anmelderunde nutzt kurzlebige Korrelations-Cookies mit dem Attribut <code>Secure</code>. Browser akzeptieren sie über einfaches http nur auf <code>localhost</code>. Überall sonst gehört Midway hinter HTTPS.</li>
+</ul>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  --add-host=host.docker.internal:host-gateway \
+  -e MIDWAY_OIDC_AUTHORITY=http://host.docker.internal:8180/realms/dev \
+  -e MIDWAY_OIDC_REQUIRE_HTTPS=false \
+  -e MIDWAY_OIDC_CLIENT_ID=midway \
+  -e MIDWAY_OIDC_CLIENT_SECRET='…' \
+  ghcr.io/fgilde/midway
+</code></pre>
+<h3 id="microsoft-entra-id">Microsoft Entra ID<a class="headerlink" href="#microsoft-entra-id" title="Permanent link">#</a></h3>
+<ol>
+<li><em>App-Registrierungen → Neue Registrierung</em>. <em>Umleitungs-URI</em>: Plattform <strong>Web</strong>, <code>https://midway.example.com/signin-oidc</code>.</li>
+<li><em>Zertifikate &amp; Geheimnisse → Neuer geheimer Clientschlüssel</em>.</li>
+<li>Für Rollen: entweder <em>App-Rollen</em> definieren (z. B. <code>Midway.Admin</code>, <code>Midway.Editor</code>) und unter <em>Unternehmensanwendungen</em> Benutzern oder Gruppen zuweisen – sie kommen im Claim <code>roles</code> an – oder unter <em>Tokenkonfiguration</em> einen <em>Gruppenanspruch</em> hinzufügen (Gruppen-Objekt-IDs kommen in <code>groups</code> an).</li>
+</ol>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_OIDC_AUTHORITY=https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0 \
+  -e MIDWAY_OIDC_CLIENT_ID=&lt;application-id&gt; \
+  -e MIDWAY_OIDC_CLIENT_SECRET='…' \
+  -e MIDWAY_OIDC_LABEL='Mit Microsoft anmelden' \
+  -e MIDWAY_OIDC_ADMINS=Midway.Admin \
+  -e MIDWAY_OIDC_EDITORS=Midway.Editor \
+  -e MIDWAY_OIDC_DEFAULT_ROLE=none \
+  -e ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p>Andere Provider (Auth0, Okta, Google, Authentik, Zitadel, GitHub über einen Broker wie Keycloak oder Dex) funktionieren genauso: Issuer-URL, Client-ID, Secret, Redirect-URI.</p>
+<h2 id="api-key-für-skripte-und-tests">API-Key für Skripte und Tests<a class="headerlink" href="#api-key-für-skripte-und-tests" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">docker run -d -p 8080:8080 -v midway-data:/data \
+  -e MIDWAY_API_KEY=&quot;$(openssl rand -hex 32)&quot; \
+  ghcr.io/fgilde/midway
+</code></pre>
+<p>Schick ihn als Header <code>X-Midway-Key</code> oder als <code>?key=</code>, wo du keine Header setzen kannst (der Live-Event-Stream in einer <code>EventSource</code> im Browser). Ein Aufruf mit dem richtigen Key wirkt als <code>admin</code>.</p>
+<pre><code class="language-bash">curl -H &quot;X-Midway-Key: $MIDWAY_API_KEY&quot; http://localhost:8080/api/exchanges?filter=status:5xx
+curl -N &quot;http://localhost:8080/api/events?key=$MIDWAY_API_KEY&quot;
+</code></pre>
+<pre><code class="language-csharp">using var midway = new MidwayClient(new Uri(&quot;http://localhost:8080&quot;), Environment.GetEnvironmentVariable(&quot;MIDWAY_API_KEY&quot;));
+</code></pre>
+<p>Ein Key <strong>allein</strong> (keine Konten, kein Provider) sperrt die Instanz ebenfalls: Jeder <code>/api</code>-Aufruf braucht ihn. Die Oberfläche fragt dann nach dem Key statt nach einem Benutzernamen.</p>
+<h2 id="hinter-einem-reverse-proxy">Hinter einem Reverse-Proxy<a class="headerlink" href="#hinter-einem-reverse-proxy" title="Permanent link">#</a></h2>
+<p>Endet TLS an nginx, Traefik, Caddy oder einem Load-Balancer, sieht Midway nur einfaches http und würde seine OIDC-Redirect-URI als <code>http://…/signin-oidc</code> bauen – der Provider lehnt die Anmeldung dann ab. Setze:</p>
+<pre><code class="language-bash">-e ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+</code></pre>
+<p>Midway übernimmt dann Schema und Client-IP aus <code>X-Forwarded-Proto</code> und <code>X-Forwarded-For</code> und baut <code>https://</code>-Redirect-URIs. Achte darauf, dass der Proxy diese Header sendet und den ursprünglichen <code>Host</code>-Header weitergibt (nginx: <code>proxy_set_header Host $host;</code>) und dass Midway nicht am Proxy vorbei erreichbar ist. Siehe auch <a href="docker.html#hinter-einem-reverse-proxy">Docker → Hinter einem Reverse-Proxy</a>.</p>
+<h2 id="ohne-schutz-nicht-starten">Ohne Schutz nicht starten<a class="headerlink" href="#ohne-schutz-nicht-starten" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">-e MIDWAY_REQUIRE_AUTH=true
+</code></pre>
+<p>Midway beendet sich dann beim Start mit einem Fehler, wenn weder ein Konto noch ein Provider noch ein API-Key konfiguriert ist – eine Absicherung für Deployments, bei denen ein fehlendes Secret es sonst offen ließe.</p>
+<h2 id="sitzungen-überstehen-neustarts">Sitzungen überstehen Neustarts<a class="headerlink" href="#sitzungen-überstehen-neustarts" title="Permanent link">#</a></h2>
+<p>Sitzungs-Cookies werden mit Schlüsseln geschützt, die unter <code>&lt;data&gt;/keys</code> liegen. Behalte das Datenverzeichnis (das Volume <code>/data</code>), dann bleiben alle über Neustarts und Updates hinweg angemeldet.</p>
+<h2 id="auth-endpunkte">Auth-Endpunkte<a class="headerlink" href="#auth-endpunkte" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Methode &amp; Pfad</th>
+<th>Body</th>
+<th>liefert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/auth/me</code></td>
+<td></td>
+<td><code>{authenticated, user, role, authRequired, methods: {password, oidc, oidcLabel, apiKey}}</code></td>
+</tr>
+<tr>
+<td><code>POST /api/auth/login</code></td>
+<td><code>{user, password}</code></td>
+<td>dasselbe wie <code>me</code>; <code>401 {error}</code> bei falschen Zugangsdaten</td>
+</tr>
+<tr>
+<td><code>POST /api/auth/logout</code></td>
+<td></td>
+<td><code>204</code></td>
+</tr>
+<tr>
+<td><code>GET /api/auth/oidc?returnUrl=/</code></td>
+<td></td>
+<td>leitet zum Provider und zurück zu <code>returnUrl</code> (ein lokaler Pfad)</td>
+</tr>
+</tbody>
+</table>
+<p>Ohne Anmeldung antwortet <code>me</code> mit <code>{authenticated: true, user: null, role: "admin", authRequired: false, …}</code>.</p>
+<h2 id="in-aspire">In Aspire<a class="headerlink" href="#in-aspire" title="Permanent link">#</a></h2>
+<p>Dieselben Einstellungen als Fluent-Aufrufe – <code>WithLogin</code>, <code>WithUser</code>, <code>WithSingleSignOn</code>, <code>WithSignInRoles</code>, <code>WithApiKey</code>, <code>WithRequireAuth</code> – siehe <a href="aspire.html#anmeldung">.NET Aspire</a>.</p>
+<nav class="pager"><a href="api.html"><small>Zurück</small>REST-API &amp; Events</a><a class="next" href="configuration.html"><small>Weiter</small>Konfiguration</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

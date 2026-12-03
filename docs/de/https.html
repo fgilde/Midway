@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTPS &amp; Forward-Proxy · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../https.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../https.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html" class="active">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="https-forward-proxy">HTTPS &amp; Forward-Proxy<a class="headerlink" href="#https-forward-proxy" title="Permanent link">#</a></h1>
+<p>Ein <strong>Forward</strong>-Listener ist ein klassischer HTTP-Proxy: Richte <code>HTTP_PROXY</code>/<code>HTTPS_PROXY</code> eines Clients darauf aus, und Midway zeichnet alles auf, was dieser Client sendet – auch an externe APIs, die er per vollständiger URL aufruft.</p>
+<pre><code class="language-bash">midway --forward 8888
+# oder in Docker:  docker run -p 8080:8080 -p 8888:8888 -v midway-data:/data ghcr.io/fgilde/midway --forward 8888
+</code></pre>
+<pre><code class="language-bash">export HTTP_PROXY=http://localhost:8888
+export HTTPS_PROXY=http://localhost:8888
+export NO_PROXY=localhost,127.0.0.1
+</code></pre>
+<h2 id="wie-https-behandelt-wird">Wie HTTPS behandelt wird<a class="headerlink" href="#wie-https-behandelt-wird" title="Permanent link">#</a></h2>
+<p>Für eine <code>https://</code>-URL sendet der Client <code>CONNECT api.example.com:443</code> und spricht dann TLS durch den Tunnel. Midway macht eines von zwei Dingen:</p>
+<table>
+<thead>
+<tr>
+<th><code>decryptHttps</code></th>
+<th>was passiert</th>
+<th>was du siehst</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>true</code> (Standard)</td>
+<td>Midway beantwortet den TLS-Handshake mit einem Zertifikat für <code>api.example.com</code>, signiert von <strong>Midways eigener CA</strong>, entschlüsselt und leitet jeden Request über eine neue TLS-Verbindung an den echten Host weiter</td>
+<td>jeden Request als normalen Austausch: Header, Bodys, Regeln, Breakpoints; <code>scheme:https</code>, die SNI im Abschnitt <code>tls</code> der Details</td>
+</tr>
+<tr>
+<td><code>false</code></td>
+<td>die Bytes werden unverändert getunnelt</td>
+<td>einen Austausch der Art <code>tunnel</code> pro Verbindung: Host, Dauer, Bytes</td>
+</tr>
+</tbody>
+</table>
+<p>Damit die Entschlüsselung klappt, muss der Client <strong>Midways CA vertrauen</strong>; sonst lehnt er das Zertifikat ab, und der Aufruf scheitert. Ein Nicht-TLS-Protokoll innerhalb von <code>CONNECT</code> wird immer getunnelt.</p>
+<p><code>decryptHttps</code> setzt du pro Listener: im Listener-Dialog, über <code>PUT /api/listeners/{id}</code>, mit <code>Midway__Routes__&lt;name&gt;__DecryptHttps=false</code> oder in Aspire mit <code>WithOutboundProxy(decryptHttps: true)</code>.</p>
+<h2 id="die-zertifizierungsstelle">Die Zertifizierungsstelle<a class="headerlink" href="#die-zertifizierungsstelle" title="Permanent link">#</a></h2>
+<p>Midway erzeugt seine CA bei der ersten Benutzung und legt sie im Datenverzeichnis ab:</p>
+<table>
+<thead>
+<tr>
+<th>Datei</th>
+<th>Inhalt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ca/midway-ca.crt</code></td>
+<td>das CA-Zertifikat (PEM) – dem vertrauen die Clients</td>
+</tr>
+<tr>
+<td><code>ca/midway-ca.pfx</code></td>
+<td>Zertifikat <strong>und privater Schlüssel</strong> – das Datenverzeichnis privat halten</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Subject <code>CN=Midway Development CA, O=Midway</code>, RSA 2048, 10 Jahre gültig; erneuert, wenn weniger als 30 Tage übrig sind.</li>
+<li>Jede Midway-Instanz hat ihre eigene CA. Behalte das Datenverzeichnis (in Docker: das Volume <code>/data</code>), dann musst du ihr nur einmal vertrauen.</li>
+<li>Herunterladen – ohne Anmeldung, das Zertifikat ist ohnehin öffentlich:</li>
+</ul>
+<pre><code class="language-bash">curl -o midway-ca.crt http://localhost:4180/api/ca.crt
+</code></pre>
+<p><code>GET /api/info</code> zeigt Subject, SHA-256-Fingerabdruck und Ablaufdatum, damit du prüfen kannst, wem du vertraust.</p>
+<blockquote>
+<p>Vertraue der Midway-CA nur auf Entwicklungsrechnern und in Test-Containern. Wer die <code>.pfx</code> hat, kann sich gegenüber einem Rechner, der ihr vertraut, als beliebige Website ausgeben. Entferne sie, wenn du sie nicht mehr brauchst.</p>
+</blockquote>
+<h2 id="der-ca-vertrauen">Der CA vertrauen<a class="headerlink" href="#der-ca-vertrauen" title="Permanent link">#</a></h2>
+<h3 id="windows">Windows<a class="headerlink" href="#windows" title="Permanent link">#</a></h3>
+<p>Aktueller Benutzer (keine Admin-Rechte nötig):</p>
+<pre><code class="language-powershell">Import-Certificate -FilePath .\midway-ca.crt -CertStoreLocation Cert:\CurrentUser\Root
+# oder: certutil -user -addstore Root midway-ca.crt
+</code></pre>
+<p>Rechnerweit (Admin): <code>Cert:\LocalMachine\Root</code> oder <code>certutil -addstore Root midway-ca.crt</code>. Chromium-basierte Browser und .NET nutzen diesen Speicher.</p>
+<h3 id="macos">macOS<a class="headerlink" href="#macos" title="Permanent link">#</a></h3>
+<pre><code class="language-bash">sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain midway-ca.crt
+</code></pre>
+<h3 id="linux">Linux<a class="headerlink" href="#linux" title="Permanent link">#</a></h3>
+<p>Debian, Ubuntu (auch in den meisten Docker-Images):</p>
+<pre><code class="language-bash">sudo cp midway-ca.crt /usr/local/share/ca-certificates/midway-ca.crt
+sudo update-ca-certificates
+</code></pre>
+<p>Fedora, RHEL:</p>
+<pre><code class="language-bash">sudo cp midway-ca.crt /etc/pki/ca-trust/source/anchors/
+sudo update-ca-trust
+</code></pre>
+<p>Firefox hat einen eigenen Speicher: <em>Einstellungen → Datenschutz &amp; Sicherheit → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren</em>.</p>
+<h3 id="laufzeitumgebungen-und-werkzeuge">Laufzeitumgebungen und Werkzeuge<a class="headerlink" href="#laufzeitumgebungen-und-werkzeuge" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Proxy</th>
+<th>Vertrauen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>.NET <code>HttpClient</code></td>
+<td>beachtet <code>HTTP_PROXY</code>, <code>HTTPS_PROXY</code>, <code>NO_PROXY</code> (Standard-Proxy, alle Plattformen)</td>
+<td>der Zertifikatsspeicher des Systems (Windows, macOS); unter Linux der OpenSSL-Speicher oder <code>SSL_CERT_FILE</code> / <code>SSL_CERT_DIR</code></td>
+</tr>
+<tr>
+<td>Node.js</td>
+<td><code>fetch</code> und <code>http</code> ignorieren die Variablen, außer mit <code>NODE_USE_ENV_PROXY=1</code> (neuere Node-Versionen) oder einem Proxy-Agent</td>
+<td><code>NODE_EXTRA_CA_CERTS=/pfad/midway-ca.crt</code> (ergänzt die eingebaute Liste)</td>
+</tr>
+<tr>
+<td>Python <code>requests</code></td>
+<td>beachtet <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code></td>
+<td><code>REQUESTS_CA_BUNDLE=/pfad/bundle.pem</code></td>
+</tr>
+<tr>
+<td>OpenSSL-basierte Werkzeuge (Python <code>ssl</code>, Ruby, git …)</td>
+<td>je nach Werkzeug</td>
+<td><code>SSL_CERT_FILE=/pfad/bundle.pem</code></td>
+</tr>
+<tr>
+<td>curl</td>
+<td><code>-x http://localhost:8888</code> oder die Variablen</td>
+<td><code>--cacert midway-ca.crt</code></td>
+</tr>
+<tr>
+<td>Java</td>
+<td><code>-Dhttps.proxyHost=localhost -Dhttps.proxyPort=8888</code></td>
+<td><code>keytool -importcert -cacerts -alias midway -file midway-ca.crt</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>SSL_CERT_FILE</code> und <code>REQUESTS_CA_BUNDLE</code> <strong>ersetzen</strong> das Standard-Bundle. Erreicht der Prozess auch Hosts direkt (<code>NO_PROXY</code>), bau ein Bundle mit beiden:</p>
+<pre><code class="language-bash">cat /etc/ssl/certs/ca-certificates.crt midway-ca.crt &gt; bundle.pem
+</code></pre>
+<h3 id="in-einem-container-der-über-midway-aufruft">In einem Container, der über Midway aufruft<a class="headerlink" href="#in-einem-container-der-über-midway-aufruft" title="Permanent link">#</a></h3>
+<pre><code class="language-dockerfile">COPY midway-ca.crt /usr/local/share/ca-certificates/midway-ca.crt
+RUN update-ca-certificates
+</code></pre>
+<p>Oder zur Laufzeit ohne Neubau: die Datei einhängen und <code>SSL_CERT_FILE</code> (oder <code>NODE_EXTRA_CA_CERTS</code>) darauf zeigen lassen.</p>
+<h2 id="schnelltest">Schnelltest<a class="headerlink" href="#schnelltest" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">curl -x http://localhost:8888 --cacert midway-ca.crt https://example.com/ -o /dev/null -w &quot;%{http_code}\n&quot;
+</code></pre>
+<p>Der Request erscheint in der Oberfläche als <code>GET https://example.com/</code> mit <code>scheme:https</code>. Alles, was über den Proxy ging, filterst du mit <code>listener:&lt;ID des Forward-Listeners&gt;</code>, nicht entschlüsselte Tunnel mit <code>kind:tunnel</code>.</p>
+<h2 id="upstream-zertifikate">Upstream-Zertifikate<a class="headerlink" href="#upstream-zertifikate" title="Permanent link">#</a></h2>
+<p>Unabhängig von der CA: Wenn Midway selbst einen HTTPS-Upstream aufruft (ein Reverse-Listener mit <code>https://</code>-Ziel oder ein entschlüsselter Forward-Request), akzeptiert es standardmäßig jedes Zertifikat – Entwicklungszertifikate sind der Normalfall. Schalte die Einstellung <code>ignoreUpstreamCertificateErrors</code> aus (oder <code>WithUpstreamCertificateValidation()</code> in Aspire), um sie zu prüfen.</p>
+<nav class="pager"><a href="breakpoints.html"><small>Zurück</small>Breakpoints</a><a class="next" href="testing.html"><small>Weiter</small>Tests</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

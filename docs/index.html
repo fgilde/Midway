@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midway — the developer debugging proxy</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/index.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/index.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html" class="active">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content hero">
+<h1 id="midway">Midway<a class="headerlink" href="#midway" title="Permanent link">#</a></h1>
+<p>The developer debugging proxy. Like Fiddler, but simpler — and built to sit between the services of a .NET Aspire app, run on its own in Docker, or drive your integration tests.</p>
+<p><img alt="Midway: live traffic list and an exchange in detail" class="shot" src="assets/screenshot.png" /></p>
+<p>Midway sits in the path of HTTP traffic, records every request and response, and shows them live in a browser UI. Rules let you <strong>pause</strong>, <strong>edit</strong>, <strong>mock</strong>, <strong>redirect</strong>, <strong>delay</strong> and <strong>fail</strong> traffic. One small expression language — <code>POST /orders/** status&gt;=400 duration&gt;1s</code> — is used for filters, rule conditions and test assertions alike.</p>
+<h2 id="what-it-does">What it does<a class="headerlink" href="#what-it-does" title="Permanent link">#</a></h2>
+<div class="cards">
+<a class="card" href="listeners.html"><b>Reverse, forward, capture</b><span>Put Midway in front of a service, use it as an HTTP(S) proxy, or let it collect webhooks like a request bin.</span></a>
+<a class="card" href="filters.html"><b>One filter language</b><span><code>status:5xx</code>, <code>h.x-tenant:acme</code>, <code>json.order.total&gt;100</code>, <code>size&gt;10kb</code> — in the UI, in rules and in tests.</span></a>
+<a class="card" href="rules.html"><b>Rules</b><span>Mock, redirect, set headers, rewrite JSON, change status, delay, abort or hang — by condition, in order.</span></a>
+<a class="card" href="breakpoints.html"><b>Breakpoints</b><span>Hold a request or response, edit it, send it on, answer it yourself or drop it.</span></a>
+<a class="card" href="https.html"><b>HTTPS</b><span>The forward proxy decrypts HTTPS with Midway's own CA, or tunnels it untouched.</span></a>
+<a class="card" href="testing.html"><b>Tests</b><span><code>Midway.Client</code>: wait for requests, assert on them, add mocks and failures that vanish on dispose.</span></a>
+<a class="card" href="aspire.html"><b>.NET Aspire</b><span><code>WithProxiedReference(api)</code> — the caller's service discovery is rewritten, its code does not change.</span></a>
+<a class="card" href="authentication.html"><b>Optional sign-in</b><span>Open by default. Add passwords, several users with roles, OpenID Connect, or an API key.</span></a>
+</div>
+
+<p>Also on board: WebSocket frames, multipart bodies, gzip/deflate/br decoding, replay and compose, HAR import and export, trace ids linked to the Aspire dashboard, retries grouped together, and an English and German UI.</p>
+<h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">#</a></h2>
+<p><strong>Docker</strong> — UI on port 8080, a reverse proxy on 9001 in front of a service on your machine:</p>
+<pre><code class="language-bash">docker run --rm -p 8080:8080 -p 9001:9001 -v midway-data:/data \
+  ghcr.io/fgilde/midway --listen 9001=http://host.docker.internal:5123
+</code></pre>
+<p>Open <a href="http://localhost:8080">http://localhost:8080</a> and send your requests to <code>http://localhost:9001</code> instead of <code>:5123</code>. More in <a href="docker.html">Docker</a>.</p>
+<p><strong>dotnet tool</strong>:</p>
+<pre><code class="language-bash">dotnet tool install -g Midway
+midway --listen 9001=http://localhost:5123      # UI on http://localhost:4180
+</code></pre>
+<p><strong>.NET Aspire</strong> — <code>dotnet add package Nextended.Aspire.Hosting.Midway</code>:</p>
+<pre><code class="language-csharp">var api = builder.AddProject&lt;Projects.Api&gt;(&quot;api&quot;);
+builder.AddProject&lt;Projects.Web&gt;(&quot;web&quot;)
+       .WithProxiedReference(api);   // web -&gt; Midway -&gt; api
+</code></pre>
+<p>More in <a href="aspire.html">.NET Aspire</a>.</p>
+<p><strong>Tests</strong> — <code>dotnet add package Midway.Client</code>:</p>
+<pre><code class="language-csharp">using var midway = new MidwayClient(new Uri(&quot;http://localhost:4180&quot;));
+await using (await midway.FailAsync(&quot;GET /prices/**&quot;, 503))
+{
+    await PlaceOrderAsync();
+}
+await midway.WaitForExchangeAsync(&quot;POST /orders status:2xx&quot;);
+await midway.AssertNoFailuresAsync(&quot;listener:api&quot;);
+</code></pre>
+<p>More in <a href="testing.html">Testing</a>.</p>
+<h2 id="where-next">Where next<a class="headerlink" href="#where-next" title="Permanent link">#</a></h2>
+<ul>
+<li>New here? Start with <a href="getting-started.html">Getting started</a>.</li>
+<li>Running it for a team or on a server? Read <a href="authentication.html">Sign-in</a> and <a href="configuration.html">Configuration</a>.</li>
+<li>Scripting it? See the <a href="api.html">REST API &amp; events</a>.</li>
+</ul>
+<nav class="pager"><a class="next" href="getting-started.html"><small>Next</small>Getting started</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

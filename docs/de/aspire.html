@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>.NET Aspire · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../aspire.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../aspire.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html" class="active">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="net-aspire">.NET Aspire<a class="headerlink" href="#net-aspire" title="Permanent link">#</a></h1>
+<p><code>Nextended.Aspire.Hosting.Midway</code> betreibt Midway als Ressource deines App-Hosts und setzt es zwischen deine Dienste – ohne Proxy-Einstellungen, ohne geänderte URLs, ohne Code in den Diensten.</p>
+<pre><code class="language-bash">dotnet add package Nextended.Aspire.Hosting.Midway
+</code></pre>
+<p>Voraussetzungen: .NET 10, Aspire 17, Docker oder Podman. Das Paket bringt <code>Midway.Client</code> mit. Das Container-Image ist <code>ghcr.io/fgilde/midway</code>.</p>
+<h2 id="schnellstart">Schnellstart<a class="headerlink" href="#schnellstart" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">using Nextended.Aspire.Hosting.Midway;
+
+var builder = DistributedApplication.CreateBuilder(args);
+
+var api = builder.AddProject&lt;Projects.Api&gt;(&quot;api&quot;);
+
+builder.AddProject&lt;Projects.Web&gt;(&quot;web&quot;)
+       .WithProxiedReference(api);      // wie WithReference(api) – aber über Midway
+
+builder.Build().Run();
+</code></pre>
+<p>Starte den App-Host, öffne im Dashboard die URL <strong>Midway</strong> der Ressource <code>midway</code> und benutze die Web-App: Jeder Aufruf von <code>web</code> an <code>api</code> erscheint live.</p>
+<h2 id="so-funktioniert-es">So funktioniert es<a class="headerlink" href="#so-funktioniert-es" title="Permanent link">#</a></h2>
+<p>Der erste Aufruf, der ein Midway braucht, fügt einen Container hinzu (oder du rufst selbst <code>builder.AddMidway("midway")</code> auf). Jedes proxierte Ziel bekommt eine <strong>Route</strong>: einen Reverse-Listener im Container (Ports 9000, 9001, …) und einen gleichnamigen Endpunkt an der Midway-Ressource.</p>
+<p>Der Aufrufer behält seine normale Referenz auf das Ziel, aber seine <strong>Service-Discovery-Variablen werden umgeschrieben</strong> und zeigen auf Midways Route:</p>
+<table>
+<thead>
+<tr>
+<th>Variable beim Aufrufer</th>
+<th>ohne Midway</th>
+<th>mit Midway</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>services__api__http__0</code></td>
+<td><code>http://localhost:5123</code></td>
+<td><code>http://localhost:&lt;Midways api-Port&gt;</code></td>
+</tr>
+<tr>
+<td><code>services__api__https__0</code></td>
+<td><code>https://localhost:7123</code></td>
+<td><em>entfernt</em></td>
+</tr>
+<tr>
+<td><code>API_HTTP</code> / <code>API_HTTPS</code></td>
+<td>die URLs der api</td>
+<td>Midways Route / <em>entfernt</em></td>
+</tr>
+</tbody>
+</table>
+<p>Die https-Einträge werden absichtlich entfernt: Mit ihnen würde <code>https+http://api</code> https bevorzugen und <strong>an Midway vorbei</strong> gehen. So erreicht <code>http://api</code> (oder <code>https+http://api</code>) in deinem Code jetzt Midway, und Midway leitet an die api weiter. Midway selbst bekommt <code>Midway__Routes__api__Target</code> mit der Adresse der api, wie der Container sie sieht (der <code>http</code>-Endpunkt, falls vorhanden, sonst <code>https</code> – Entwicklungszertifikate upstream werden akzeptiert).</p>
+<p>Das Umschreiben läuft nach allen anderen Umgebungs-Callbacks und gewinnt daher auch gegen später hinzugefügte Referenzen. Container-Aufrufer bekommen Midways Adresse im Container-Netz, Projekte die Host-Adresse. Der Graph im Dashboard zeigt <em>Aufrufer → midway → Ziel</em>, und Aufrufer warten, bis Midway gesund ist (<code>waitForProxy: false</code> schaltet das ab).</p>
+<h2 id="drei-wege-midway-einzusetzen">Drei Wege, Midway einzusetzen<a class="headerlink" href="#drei-wege-midway-einzusetzen" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">var midway = builder.AddMidway(&quot;midway&quot;);     // optional – sonst beim ersten Bedarf angelegt
+
+// 1. Eine Kante: nur die Aufrufe von web an api.
+web.WithProxiedReference(api);
+web.WithReference(api, midway);              // dasselbe im Aspire-Stil, mit explizitem Midway
+
+// 2. Ein Ziel: alle, die api referenzieren – vor oder nach dieser Zeile.
+api.WithDebugProxy();
+midway.Intercept(api);                       // dasselbe, von Midways Seite aus
+
+// 3. Alles: jede Referenz auf eine Ressource mit http-Endpunkt.
+builder.ProxyAllReferences();
+builder.ProxyAllReferences(filter: (caller, target) =&gt; target.Name != &quot;keycloak&quot;);
+midway.ProxyAll();
+</code></pre>
+<p>Ohne explizites Midway teilen sich alle Aufrufe eine Instanz namens <code>midway</code>. Übergib einen Builder, um mehrere zu betreiben (<code>builder.AddMidway("edge")</code>). Wird dasselbe Ziel zweimal proxiert, wird seine Route wiederverwendet.</p>
+<h2 id="externe-apis">Externe APIs<a class="headerlink" href="#externe-apis" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">var stripe = midway.Intercept(&quot;https://api.stripe.com/&quot;, &quot;stripe&quot;);  // liefert einen External Service
+api.WithReference(stripe);                                           // http://stripe -&gt; Midway -&gt; api.stripe.com
+
+var github = builder.AddExternalService(&quot;github&quot;, &quot;https://api.github.com/&quot;);
+api.WithProxiedReference(github);                                    // Aspires External Services gehen auch
+github.WithDebugProxy();                                             // ... oder für jeden Aufrufer
+</code></pre>
+<h2 id="ausgehender-traffic">Ausgehender Traffic<a class="headerlink" href="#ausgehender-traffic" title="Permanent link">#</a></h2>
+<p>Für Aufrufe an vollständige URLs ohne Service Discovery richtest du den Dienst auf Midways Forward-Proxy aus:</p>
+<pre><code class="language-csharp">api.WithOutboundProxy();                          // HTTP_PROXY / HTTPS_PROXY -&gt; Midways Listener &quot;outbound&quot;
+api.WithOutboundProxy(decryptHttps: true);        // HTTPS vollständig aufzeichnen (der Dienst muss Midways CA vertrauen)
+api.WithOutboundProxy(noProxy: &quot;.corp.example&quot;);  // weitere Hosts auslassen
+</code></pre>
+<p><code>NO_PROXY</code> hält <code>localhost</code>, die Host-Namen der Container und alle Ressourcen des Stacks vom Proxy fern – auch den OTLP-Endpunkt des Dashboards. Wie man der CA vertraut, steht unter <a href="https.html">HTTPS &amp; Forward-Proxy</a>.</p>
+<h2 id="webhooks-capture-listener">Webhooks: Capture-Listener<a class="headerlink" href="#webhooks-capture-listener" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">midway.WithCaptureListener(&quot;webhooks&quot;);                                    // antwortet 200 {&quot;ok&quot;:true}
+midway.WithCaptureListener(&quot;payments-hook&quot;, status: 202, body: &quot;accepted&quot;, contentType: &quot;text/plain&quot;);
+api.WithCaptureReference(midway, &quot;webhooks&quot;);                              // http://webhooks -&gt; der Listener
+</code></pre>
+<h2 id="regeln-im-app-host">Regeln im App-Host<a class="headerlink" href="#regeln-im-app-host" title="Permanent link">#</a></h2>
+<p>Regeln nutzen <a href="rules.html#regeln-im-code">den <code>Rule</code>-Builder aus Midway.Client</a> und die <a href="filters.html">Ausdruckssprache</a>. Sie erscheinen in der Oberfläche als <code>config</code>-Regeln und werden bei jedem Start neu angelegt. Bedingungen werden beim Start des App-Hosts geprüft – ein Tippfehler fällt dort auf, nicht später stillschweigend.</p>
+<pre><code class="language-csharp">using Midway.Client;
+
+midway
+    .WithRule(Rule.Matching(&quot;POST /orders/**&quot;).Named(&quot;slow orders&quot;).Delay(800).Tag(&quot;slow&quot;, &quot;#f59f00&quot;))
+    .WithRule(&quot;PUT /cart/**&quot;, r =&gt; r.Breakpoint(BreakOn.Response))
+    .WithMock(&quot;GET /health/upstream&quot;, 200, &quot;ok&quot;)
+    .WithMockJson(&quot;GET /prices/**&quot;, new { price = 9.99, currency = &quot;EUR&quot; })
+    .WithLatency(&quot;GET /search&quot;, TimeSpan.FromSeconds(2))
+    .WithLatency(api, TimeSpan.FromMilliseconds(300))   // alles, was an api geht
+    .WithFailure(&quot;GET /inventory/**&quot;, 503)
+    .WithFailure(payments)                               // payments ist &quot;down&quot;
+    .WithBreakpoint(&quot;POST /checkout&quot;, BreakOn.Both)
+    .WithRulesFromFile(&quot;midway-rules.json&quot;);             // ein JSON-Rule[] (wie Midway es exportiert)
+</code></pre>
+<h2 id="einstellungen-und-speicher">Einstellungen und Speicher<a class="headerlink" href="#einstellungen-und-speicher" title="Permanent link">#</a></h2>
+<pre><code class="language-csharp">midway
+    .WithBreakAll()                                    // von Anfang an jeden Request anhalten
+    .WithBreakpointTimeout(TimeSpan.FromMinutes(5))    // angehaltene Austausche gehen danach weiter (Zero = nie)
+    .WithMaxExchanges(20_000)
+    .WithMaxBodySize(10 * 1024 * 1024)
+    .WithRecording(false)                              // proxien und Regeln anwenden, nichts speichern
+    .WithUpstreamCertificateValidation()               // Upstream-Zertifikate prüfen (standardmäßig aus)
+    .WithTitle(&quot;Shop — staging traffic&quot;);
+</code></pre>
+<p>Was Benutzer in der Oberfläche anlegen (Regeln, Listener, Einstellungen, die CA), liegt im Volume <code>midway-data-&lt;name&gt;</code>, eingehängt unter <code>/data</code>. <code>WithDataVolume(name)</code> oder <code>WithDataBindMount(path)</code> ersetzen es.</p>
+<h2 id="anmeldung">Anmeldung<a class="headerlink" href="#anmeldung" title="Permanent link">#</a></h2>
+<p>Wie Grafana oder WebDataStudio aus derselben Familie lässt sich Midway mit einer Anmeldung schützen. Ohne ist es offen und jeder ist Admin – in Ordnung, solange es nur auf deinem Rechner lauscht.</p>
+<pre><code class="language-csharp">midway.WithLogin(&quot;admin&quot;, builder.AddParameter(&quot;midway-password&quot;, secret: true));
+midway.WithUser(&quot;dev&quot;, devPassword, MidwayRoles.Editor)    // wiederholbar; standardmäßig viewer
+      .WithUser(&quot;qa&quot;, qaPassword);
+
+midway.WithSingleSignOn(&quot;https://login.microsoftonline.com/&lt;tenant&gt;/v2.0&quot;, &quot;midway-client&quot;,
+          builder.AddParameter(&quot;midway-oidc-secret&quot;, secret: true), label: &quot;Mit Entra anmelden&quot;)
+      .WithSignInRoles(admins: [&quot;midway-admins&quot;], editors: [&quot;developers&quot;], defaultRole: MidwayRoles.Viewer);
+
+midway.WithApiKey(builder.AddParameter(&quot;midway-key&quot;, secret: true));  // X-Midway-Key, wirkt als admin
+midway.WithRequireAuth();                                              // ohne Anmeldung nicht starten
+</code></pre>
+<ul>
+<li>Ein Keycloak im selben Stack: <code>WithSingleSignOn(ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/dev"), "midway", requireHttps: false)</code>. Eine Authority als <code>http://</code>-String schaltet <code>MIDWAY_OIDC_REQUIRE_HTTPS</code> von selbst ab.</li>
+<li><code>WithSignInCallbackPath</code> ändert den Redirect-Pfad (Standard <code>/signin-oidc</code>). <code>defaultRole: MidwayRoles.None</code> weist alle ab, die in keiner Liste stehen.</li>
+<li>Als Parameter übergebene Geheimnisse bleiben Referenzen: beim Start aufgelöst, nie ins Manifest geschrieben.</li>
+<li><strong>Der App-Host sperrt sich nie aus:</strong> Läuft er lokal mit Anmeldung, aber ohne API-Key, erzeugt er für den Lauf einen und nutzt ihn für die Dashboard-Befehle und <code>CreateMidwayClientAsync</code>.</li>
+</ul>
+<p>Rollen und alle Variablen hinter diesen Aufrufen: <a href="authentication.html">Anmeldung</a>.</p>
+<h2 id="im-dashboard">Im Dashboard<a class="headerlink" href="#im-dashboard" title="Permanent link">#</a></h2>
+<ul>
+<li>URLs: <strong>Midway</strong> (die Oberfläche) sowie jede Route, der Outbound-Proxy und Capture-Listener in den Details der Ressource.</li>
+<li>Befehle: <strong>Pause all requests</strong> (Alles anhalten an), <strong>Resume all requests</strong> (Alles anhalten aus, angehaltene Austausche gehen weiter), <strong>Clear recording</strong>.</li>
+<li>Midways eigene Spans (einer pro proxiertem Austausch) gehen ans Dashboard, und die Oberfläche verlinkt die Trace-ID jedes Austauschs mit der Trace-Ansicht des Dashboards.</li>
+</ul>
+<h2 id="breakpoints-und-aspire-resilience">Breakpoints und Aspire-Resilience<a class="headerlink" href="#breakpoints-und-aspire-resilience" title="Permanent link">#</a></h2>
+<p>Projekte aus den Aspire-Vorlagen rufen in <code>ServiceDefaults</code> <code>AddStandardResilienceHandler()</code> auf. Standardmäßig bekommt damit jeder Versuch <strong>10 Sekunden</strong>, ein gescheiterter oder abgelaufener Aufruf wird wiederholt, und nach insgesamt 30 Sekunden wird aufgegeben. Ein Request, den du länger an einem <a href="breakpoints.html">Breakpoint</a> festhältst, wird vom Aufrufer abgebrochen – und wiederholt.</p>
+<p>Midway merkt das: Ein Request mit gleichem Listener, gleicher Methode, URL und gleichem Body innerhalb von 60 Sekunden nach einem Versuch, der gescheitert ist, abgebrochen wurde oder noch angehalten ist, bekommt <code>retryOf</code> gesetzt, und die Oberfläche gruppiert die Wiederholungen unter dem ersten Versuch („retry #2“). Das hält die Liste lesbar, hindert den Aufrufer aber nicht am Aufgeben. Zwei Auswege:</p>
+<p><strong>Dem Aufrufer mehr Zeit geben</strong>, solange du debuggst – in <code>ServiceDefaults/Extensions.cs</code>:</p>
+<pre><code class="language-csharp">builder.Services.ConfigureHttpClientDefaults(http =&gt;
+{
+    http.AddStandardResilienceHandler(o =&gt;
+    {
+        if (!builder.Environment.IsDevelopment()) return;
+        o.AttemptTimeout.Timeout = TimeSpan.FromMinutes(5);
+        o.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(10);
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(10); // mindestens 2 × AttemptTimeout
+    });
+    http.AddServiceDiscovery();
+});
+</code></pre>
+<p><strong>Oder Midway zuerst aufgeben lassen</strong> – das Breakpoint-Timeout unter das Attempt-Timeout setzen, damit eine vergessene Pause unverändert weitergeht, bevor der Aufrufer es erneut versucht:</p>
+<pre><code class="language-csharp">midway.WithBreakpointTimeout(TimeSpan.FromSeconds(8));     // BreakpointTimeoutSeconds = 8
+</code></pre>
+<h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">#</a></h2>
+<p><code>Midway.Client</code> steuert das laufende Midway aus <code>Aspire.Hosting.Testing</code> heraus:</p>
+<pre><code class="language-csharp">var appHost = await DistributedApplicationTestingBuilder.CreateAsync&lt;Projects.Shop_AppHost&gt;();
+await using var app = await appHost.BuildAsync();
+await app.StartAsync();
+
+using var midway = await app.CreateMidwayClientAsync();   // UI-Endpunkt + API-Key, wartet auf Health
+await midway.AssertNoFailuresAsync(&quot;listener:api&quot;);
+</code></pre>
+<p>Ein vollständiges Beispiel steht unter <a href="testing.html">Tests</a>.</p>
+<h2 id="image">Image<a class="headerlink" href="#image" title="Permanent link">#</a></h2>
+<p>Solange <code>ghcr.io/fgilde/midway</code> nicht veröffentlicht ist (oder um lokale Änderungen zu testen), baust du es aus einem Checkout des Midway-Repositorys:</p>
+<pre><code class="language-csharp">builder.AddMidway().WithDockerfile(@&quot;..\..\Midway&quot;);
+</code></pre>
+<p><code>AddMidway(name, port, image, tag)</code> zeigt auf eine andere Registry oder ein anderes Tag.</p>
+<h2 id="erweiterungsmethoden">Erweiterungsmethoden<a class="headerlink" href="#erweiterungsmethoden" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Methode</th>
+<th>an</th>
+<th>was sie tut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AddMidway(name = "midway", port, image, tag)</code></td>
+<td>Builder</td>
+<td>der Midway-Container</td>
+</tr>
+<tr>
+<td><code>WithProxiedReference(target, midway?, waitForProxy)</code></td>
+<td>Aufrufer</td>
+<td><code>WithReference</code> über Midway</td>
+</tr>
+<tr>
+<td><code>WithReference(target, midway)</code></td>
+<td>Aufrufer</td>
+<td>dasselbe im Aspire-Stil</td>
+</tr>
+<tr>
+<td><code>WithDebugProxy(midway?, routeName?, waitForProxy)</code></td>
+<td>Ziel</td>
+<td>jeder Aufrufer des Ziels geht über Midway</td>
+</tr>
+<tr>
+<td><code>Intercept(target, routeName?)</code></td>
+<td>Midway</td>
+<td>dasselbe, von Midways Seite aus</td>
+</tr>
+<tr>
+<td><code>Intercept(url, name, port?)</code></td>
+<td>Midway</td>
+<td>eine externe API hinter Midway; liefert den External Service</td>
+</tr>
+<tr>
+<td><code>ProxyAllReferences(midway?, filter?, waitForProxy)</code></td>
+<td>Builder</td>
+<td>jede http-Referenz über Midway</td>
+</tr>
+<tr>
+<td><code>ProxyAll(filter?, waitForProxy)</code></td>
+<td>Midway</td>
+<td>dasselbe an einem bestimmten Midway</td>
+</tr>
+<tr>
+<td><code>WithOutboundProxy(midway?, decryptHttps, waitForProxy, noProxy[])</code></td>
+<td>Ressource</td>
+<td><code>HTTP(S)_PROXY</code> auf Midways Forward-Listener</td>
+</tr>
+<tr>
+<td><code>WithForwardListener(decryptHttps, port?)</code></td>
+<td>Midway</td>
+<td>der Forward-Listener selbst</td>
+</tr>
+<tr>
+<td><code>WithCaptureListener(name, port?, status, body?, contentType?)</code></td>
+<td>Midway</td>
+<td>ein Request-Bin</td>
+</tr>
+<tr>
+<td><code>WithCaptureReference(midway, captureName)</code></td>
+<td>Ressource</td>
+<td>Service Discovery für einen Capture-Listener</td>
+</tr>
+<tr>
+<td><code>WithRule</code> · <code>WithMock</code> · <code>WithMockJson</code> · <code>WithLatency</code> · <code>WithFailure</code> · <code>WithBreakpoint</code> · <code>WithRulesFromFile</code></td>
+<td>Midway</td>
+<td>Regeln</td>
+</tr>
+<tr>
+<td><code>WithBreakAll</code> · <code>WithBreakpointTimeout</code> · <code>WithMaxExchanges</code> · <code>WithMaxBodySize</code> · <code>WithRecording</code> · <code>WithUpstreamCertificateValidation</code></td>
+<td>Midway</td>
+<td>Einstellungen</td>
+</tr>
+<tr>
+<td><code>WithTitle</code> · <code>WithDataVolume</code> · <code>WithDataBindMount</code></td>
+<td>Midway</td>
+<td>Titel, Speicher</td>
+</tr>
+<tr>
+<td><code>WithLogin</code> · <code>WithUser</code> · <code>WithSingleSignOn</code> · <code>WithSignInRoles</code> · <code>WithSignInCallbackPath</code> · <code>WithRequireAuth</code> · <code>WithApiKey</code></td>
+<td>Midway</td>
+<td>Anmeldung</td>
+</tr>
+<tr>
+<td><code>CreateMidwayClientAsync(name?, waitUntilHealthy)</code></td>
+<td><code>DistributedApplication</code> / Midway</td>
+<td>ein fertiger <code>MidwayClient</code></td>
+</tr>
+</tbody>
+</table>
+<p>Die Dokumentation des Pakets: <a href="https://github.com/fgilde/Nextended/tree/main/Nextended.Aspire.Hosting.Midway">Nextended.Aspire.Hosting.Midway</a>.</p>
+<nav class="pager"><a href="docker.html"><small>Zurück</small>Docker</a><a class="next" href="listeners.html"><small>Weiter</small>Listener</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

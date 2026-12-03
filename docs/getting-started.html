@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/getting-started.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/getting-started.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html" class="active">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="getting-started">Getting started<a class="headerlink" href="#getting-started" title="Permanent link">#</a></h1>
+<p>Install Midway, put it in front of a service, and look at the traffic. Five minutes.</p>
+<h2 id="install">Install<a class="headerlink" href="#install" title="Permanent link">#</a></h2>
+<p>Pick one:</p>
+<table>
+<thead>
+<tr>
+<th>how</th>
+<th>command</th>
+<th>UI at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker</td>
+<td><code>docker run --rm -p 8080:8080 -v midway-data:/data ghcr.io/fgilde/midway</code></td>
+<td><a href="http://localhost:8080">http://localhost:8080</a></td>
+</tr>
+<tr>
+<td>dotnet tool</td>
+<td><code>dotnet tool install -g Midway</code>, then <code>midway</code></td>
+<td><a href="http://localhost:4180">http://localhost:4180</a></td>
+</tr>
+<tr>
+<td>.NET Aspire</td>
+<td><code>dotnet add package Nextended.Aspire.Hosting.Midway</code></td>
+<td>the <code>midway</code> resource in the dashboard</td>
+</tr>
+<tr>
+<td>from source</td>
+<td><code>dotnet run -c Release --project src/Midway.Server</code></td>
+<td><a href="http://localhost:4180">http://localhost:4180</a></td>
+</tr>
+</tbody>
+</table>
+<p>The dotnet tool and the source build need the .NET 10 SDK. A Release build also builds the UI, which needs Node.js (Debug builds skip it; run <code>npm run dev</code> in <code>web/</code> for the UI while developing). Docker details are in <a href="docker.html">Docker</a>, Aspire in <a href="aspire.html">.NET Aspire</a>.</p>
+<h2 id="put-midway-in-front-of-a-service">Put Midway in front of a service<a class="headerlink" href="#put-midway-in-front-of-a-service" title="Permanent link">#</a></h2>
+<p>Say your API runs on <code>http://localhost:5123</code>. Start Midway with a <strong>reverse listener</strong> on port 9001 that forwards everything there:</p>
+<pre><code class="language-bash">midway --listen 9001=http://localhost:5123
+</code></pre>
+<pre><code class="language-text">Midway 0.1.0  ·  UI http://localhost:4180  ·  data C:\Users\you\AppData\Local\Midway
+  reverse  :9001  http://localhost:5123
+  sign-in: off (open to everybody who can reach the UI)
+</code></pre>
+<p>Now call <code>http://localhost:9001</code> where you used to call <code>:5123</code>:</p>
+<pre><code class="language-bash">curl -X POST http://localhost:9001/orders -H &quot;Content-Type: application/json&quot; -d '{&quot;sku&quot;:&quot;A-1&quot;,&quot;qty&quot;:2}'
+</code></pre>
+<p>The request shows up in the UI at once, with headers, body, response, timing and size. Midway changes nothing unless a rule tells it to.</p>
+<p>You can also add listeners in the UI (<strong>+ Listener</strong>) or through the <a href="api.html">API</a>. Each listener is its own server on its own port; see <a href="listeners.html">Listeners</a>.</p>
+<h2 id="find-things-filters">Find things: filters<a class="headerlink" href="#find-things-filters" title="Permanent link">#</a></h2>
+<p>Type into the filter bar:</p>
+<pre><code class="language-text">POST /orders/**            method and path
+status&gt;=400                errors
+duration&gt;500ms             slow calls
+h.x-tenant:acme            a request header
+json.order.total&gt;100       a value in the JSON request body
+timeout                    free text: URL, headers and bodies
+</code></pre>
+<p>Terms next to each other must all match; <code>or</code>, <code>not</code>/<code>-</code> and parentheses work as you expect. The full language is in <a href="filters.html">Filter expressions</a>. The <strong>Builder</strong> button builds the same thing with clicks.</p>
+<h2 id="change-things-rules">Change things: rules<a class="headerlink" href="#change-things-rules" title="Permanent link">#</a></h2>
+<p>A rule is a condition plus actions. Create one in the <strong>Rules</strong> tab, or from any exchange with <strong>Create rule</strong>. A few typical ones:</p>
+<table>
+<thead>
+<tr>
+<th>condition</th>
+<th>action</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /prices/**</code></td>
+<td>mock 200 with JSON</td>
+<td>the API is never called</td>
+</tr>
+<tr>
+<td><code>POST /orders</code></td>
+<td>delay 2000 ms</td>
+<td>test your loading spinners</td>
+</tr>
+<tr>
+<td><code>path:/inventory/**</code></td>
+<td>fail with 503</td>
+<td>test your error handling</td>
+</tr>
+<tr>
+<td><code>status:5xx</code></td>
+<td>tag "boom", red</td>
+<td>errors stand out in the list</td>
+</tr>
+<tr>
+<td><code>PUT /cart/**</code></td>
+<td>breakpoint on request</td>
+<td>pause, edit, then send on</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="rules.html">Rules</a> for every action and <a href="breakpoints.html">Breakpoints</a> for pausing.</p>
+<h2 id="other-things-in-the-ui">Other things in the UI<a class="headerlink" href="#other-things-in-the-ui" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Replay</strong> sends a recorded request again; <strong>Edit &amp; resend</strong> lets you change it first.</li>
+<li><strong>Compose</strong> sends a hand-made request through a listener (and its rules).</li>
+<li><strong>Export</strong> downloads the traffic (all or filtered) as HAR or Midway JSON; HAR files can be imported again.</li>
+<li><strong>Break all</strong> pauses every request until you switch it off.</li>
+<li><strong>Recording</strong> off: Midway still proxies and runs rules but stores nothing.</li>
+<li>Copy any request as <strong>cURL</strong>.</li>
+<li>The UI speaks English and German (switch top right).</li>
+</ul>
+<h2 id="where-midway-keeps-its-data">Where Midway keeps its data<a class="headerlink" href="#where-midway-keeps-its-data" title="Permanent link">#</a></h2>
+<p>Rules, listeners created in the UI, settings and the HTTPS certificate authority are kept in the data directory: <code>--data &lt;dir&gt;</code>, the <code>MIDWAY_DATA</code> variable, <code>/data</code> in the container, otherwise your local application data folder (<code>%LOCALAPPDATA%\Midway</code> on Windows, <code>~/Library/Application Support/Midway</code> on macOS, <code>~/.local/share/Midway</code> on Linux). Recorded traffic lives in memory only — the newest 5000 exchanges by default.</p>
+<h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">#</a></h2>
+<ul>
+<li><a href="docker.html">Docker</a> — run it as a container, with listeners and rules from the environment.</li>
+<li><a href="aspire.html">.NET Aspire</a> — put it between the services of an Aspire app.</li>
+<li><a href="testing.html">Testing</a> — use it from integration tests.</li>
+</ul>
+<nav class="pager"><a href="index.html"><small>Previous</small>Overview</a><a class="next" href="docker.html"><small>Next</small>Docker</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

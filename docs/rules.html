@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/rules.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/rules.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html">Filter expressions</a></li><li><a href="rules.html" class="active">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">#</a></h1>
+<p>A rule is a <strong>condition</strong> in the <a href="filters.html">filter language</a> plus a list of <strong>actions</strong>. Every exchange is checked against the enabled rules, top to bottom; every rule that matches applies its actions.</p>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;r1&quot;, &quot;name&quot;: &quot;Pause orders&quot;, &quot;enabled&quot;: true, &quot;when&quot;: &quot;POST /orders/**&quot;,
+  &quot;stop&quot;: false, &quot;source&quot;: &quot;user&quot;, &quot;hits&quot;: 3,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;breakpoint&quot;, &quot;on&quot;: &quot;request&quot; } ] }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>field</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>assigned by the server when empty (<code>r1a2b3c4d</code>)</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>display name; defaults to the condition</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>disabled rules are kept but never run</td>
+</tr>
+<tr>
+<td><code>when</code></td>
+<td>the condition; empty matches everything</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td>when this rule matched, no later rule runs for this exchange</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>user</code> (saved in <code>rules.json</code>) or <code>config</code> (from <code>MIDWAY_RULES</code> or the app host, rebuilt on every start)</td>
+</tr>
+<tr>
+<td><code>hits</code></td>
+<td>how often it matched since start</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>what it does, in order</td>
+</tr>
+</tbody>
+</table>
+<p>Create rules in the UI's <strong>Rules</strong> tab (with templates), from an exchange with <strong>Create rule</strong>, through the <a href="api.html">API</a>, from <a href="testing.html">tests</a>, from the <a href="aspire.html#rules-from-code">Aspire app host</a>, or with <code>MIDWAY_RULES</code>.</p>
+<h2 id="actions">Actions<a class="headerlink" href="#actions" title="Permanent link">#</a></h2>
+<p>All fields are optional unless noted. <code>phase</code> is <code>request</code> or <code>response</code>.</p>
+<table>
+<thead>
+<tr>
+<th>type</th>
+<th>fields</th>
+<th>default phase</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>breakpoint</code></td>
+<td><code>on</code>: <code>request</code>, <code>response</code>, <code>both</code> (default <code>request</code>)</td>
+<td>–</td>
+<td>pause the exchange; the UI or the API decides how it goes on — see <a href="breakpoints.html">Breakpoints</a></td>
+</tr>
+<tr>
+<td><code>mock</code></td>
+<td><code>status</code> (default 200), <code>headers</code> <code>[[name, value]]</code>, <code>body</code>, <code>contentType</code></td>
+<td>request</td>
+<td>answer without calling upstream</td>
+</tr>
+<tr>
+<td><code>redirect</code></td>
+<td><code>url</code> (required)</td>
+<td>request</td>
+<td>send the request elsewhere</td>
+</tr>
+<tr>
+<td><code>setHeader</code></td>
+<td><code>name</code> (required), <code>value</code></td>
+<td>request</td>
+<td>add or replace a header</td>
+</tr>
+<tr>
+<td><code>removeHeader</code></td>
+<td><code>name</code> (required)</td>
+<td>request</td>
+<td>remove a header</td>
+</tr>
+<tr>
+<td><code>setQuery</code></td>
+<td><code>name</code> (required), <code>value</code> (<code>null</code> removes it)</td>
+<td>request</td>
+<td>change a query parameter</td>
+</tr>
+<tr>
+<td><code>replaceBody</code></td>
+<td><code>find</code> (required), <code>replace</code>, <code>regex</code> (bool)</td>
+<td>request</td>
+<td>find and replace in the body</td>
+</tr>
+<tr>
+<td><code>setBody</code></td>
+<td><code>body</code>, <code>contentType</code></td>
+<td>request</td>
+<td>replace the body</td>
+</tr>
+<tr>
+<td><code>setJson</code></td>
+<td><code>path</code> (required, <code>$.a.b[0].c</code>), <code>value</code> (a JSON literal: <code>42</code>, <code>"x"</code>, <code>true</code>, <code>{"a":1}</code>)</td>
+<td>request</td>
+<td>set one value in a JSON body</td>
+</tr>
+<tr>
+<td><code>setStatus</code></td>
+<td><code>status</code></td>
+<td>response</td>
+<td>change the response status</td>
+</tr>
+<tr>
+<td><code>delay</code></td>
+<td><code>ms</code> (required)</td>
+<td>request</td>
+<td>wait before forwarding; in the response phase: before answering</td>
+</tr>
+<tr>
+<td><code>fail</code></td>
+<td><code>kind</code>: <code>abort</code>, <code>timeout</code> or <code>status</code> (+ <code>status</code>, default 502)</td>
+<td>request</td>
+<td>simulate a failure</td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td><code>label</code>, <code>color</code> (any CSS colour)</td>
+<td>request</td>
+<td>mark the exchange in the list</td>
+</tr>
+</tbody>
+</table>
+<p>Details:</p>
+<ul>
+<li><strong>mock</strong> responses carry the header <code>X-Midway-Mock: &lt;rule name&gt;</code> and the exchange state <code>mocked</code>. If several rules mock, the first one wins.</li>
+<li><strong>redirect</strong> replaces scheme, host and port; the URL's path becomes a prefix of the request path, and the request's query stays: with <code>http://staging:8080/v2</code>, <code>/orders?x=1</code> goes to <code>http://staging:8080/v2/orders?x=1</code>. A URL with its own query string is used exactly as it is.</li>
+<li><strong>fail</strong> <code>abort</code> drops the connection, <code>timeout</code> never answers (the client runs into its own timeout), <code>status</code> answers with that status and a JSON body <code>{"error": "Simulated failure (503) by Midway rule '…'", "midway": true}</code>.</li>
+<li><strong>delay</strong>s of several matching rules add up.</li>
+<li>Body edits (<code>replaceBody</code>, <code>setBody</code>, <code>setJson</code>) are skipped — and noted on the exchange — when the body is larger than the <code>maxBodyBytes</code> setting.</li>
+<li>Every change is listed in the exchange's <strong>Modifications</strong> tab, with the rule that made it.</li>
+</ul>
+<h2 id="phases">Phases<a class="headerlink" href="#phases" title="Permanent link">#</a></h2>
+<p>The <strong>request phase</strong> runs when the request arrives, before anything goes upstream. The <strong>response phase</strong> runs when the response is back, before it goes to the client. Most actions can run in either; set <code>phase</code> to choose:</p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;setHeader&quot;, &quot;name&quot;: &quot;Cache-Control&quot;, &quot;value&quot;: &quot;no-store&quot;, &quot;phase&quot;: &quot;response&quot; }
+{ &quot;type&quot;: &quot;setJson&quot;, &quot;path&quot;: &quot;$.price&quot;, &quot;value&quot;: &quot;99&quot;, &quot;phase&quot;: &quot;response&quot; }
+{ &quot;type&quot;: &quot;delay&quot;, &quot;ms&quot;: 1500, &quot;phase&quot;: &quot;response&quot; }
+</code></pre>
+<p>When the condition looks at the response — <code>status</code>, <code>rh.*</code>, <code>resbody</code>, <code>resjson.*</code>, <code>ressize</code>, <code>type</code>, <code>duration</code> — the rule can only be decided once the response is back, so its actions without an explicit <code>phase</code> run in the response phase (<code>redirect</code> and <code>setQuery</code> only make sense on the request and stay there).</p>
+<p>In the request phase Midway first applies all edits, then waits for the summed delays, then fails, then pauses at a breakpoint, then mocks — so you can still look at (and change) a request before a mock answers it.</p>
+<h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">#</a></h2>
+<p>Mock an endpoint that does not exist yet:</p>
+<pre><code class="language-json">{ &quot;name&quot;: &quot;prices mock&quot;, &quot;when&quot;: &quot;GET /prices/**&quot;,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;mock&quot;, &quot;status&quot;: 200, &quot;contentType&quot;: &quot;application/json&quot;,
+                 &quot;body&quot;: &quot;{\&quot;price\&quot;:9.99,\&quot;currency\&quot;:\&quot;EUR\&quot;}&quot; } ] }
+</code></pre>
+<p>Send one tenant to a staging backend:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;h.x-tenant:acme&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;redirect&quot;, &quot;url&quot;: &quot;http://staging:8080&quot; } ] }
+</code></pre>
+<p>Make every server error stand out, and stop there:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;status:5xx&quot;, &quot;stop&quot;: true,
+  &quot;actions&quot;: [ { &quot;type&quot;: &quot;tag&quot;, &quot;label&quot;: &quot;boom&quot;, &quot;color&quot;: &quot;#e03131&quot; } ] }
+</code></pre>
+<p>A slow payment provider that drops the connection when a caller adds <code>?fail=1</code>:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;listener:payments&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;delay&quot;, &quot;ms&quot;: 1200 } ] }
+{ &quot;when&quot;: &quot;listener:payments q.fail=1&quot;, &quot;actions&quot;: [ { &quot;type&quot;: &quot;fail&quot;, &quot;kind&quot;: &quot;abort&quot; } ] }
+</code></pre>
+<p>Strip a header and force a feature flag in the query:</p>
+<pre><code class="language-json">{ &quot;when&quot;: &quot;listener:web&quot;, &quot;actions&quot;: [
+    { &quot;type&quot;: &quot;removeHeader&quot;, &quot;name&quot;: &quot;If-None-Match&quot; },
+    { &quot;type&quot;: &quot;setQuery&quot;, &quot;name&quot;: &quot;feature&quot;, &quot;value&quot;: &quot;new-checkout&quot; } ] }
+</code></pre>
+<h2 id="rules-from-code">Rules from code<a class="headerlink" href="#rules-from-code" title="Permanent link">#</a></h2>
+<p><code>Midway.Client</code> has a fluent builder; the test client and the Aspire integration both take it:</p>
+<pre><code class="language-csharp">using Midway.Client;
+
+var rule = Rule.Matching(&quot;POST /orders/**&quot;)
+    .Named(&quot;slow orders&quot;)
+    .Delay(800)                                   // or .Delay(TimeSpan.FromMilliseconds(800))
+    .SetHeader(&quot;X-Debug&quot;, &quot;1&quot;)
+    .Tag(&quot;slow&quot;, &quot;#f59f00&quot;);
+
+await midway.AddRuleAsync(rule);                  // stays until removed
+await using (await midway.UseRuleAsync(rule))     // removed when disposed
+{
+    // ...
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Rule.Matching(expr)</code> / <code>Rule.Always()</code></td>
+<td>start a rule</td>
+</tr>
+<tr>
+<td><code>Named(name)</code> · <code>WithId(id)</code> · <code>StopHere()</code> · <code>Disabled()</code></td>
+<td>rule fields</td>
+</tr>
+<tr>
+<td><code>Breakpoint(BreakOn on = Request)</code></td>
+<td><code>breakpoint</code></td>
+</tr>
+<tr>
+<td><code>Mock(status, body?, contentType?, params (name, value)[] headers)</code></td>
+<td><code>mock</code> (content type guessed from the body)</td>
+</tr>
+<tr>
+<td><code>MockJson(object value, int status = 200)</code></td>
+<td><code>mock</code> with serialised JSON</td>
+</tr>
+<tr>
+<td><code>Redirect(url)</code></td>
+<td><code>redirect</code></td>
+</tr>
+<tr>
+<td><code>SetHeader(name, value, phase = "request")</code> · <code>RemoveHeader(name, phase)</code></td>
+<td>header edits</td>
+</tr>
+<tr>
+<td><code>SetQuery(name, value)</code></td>
+<td><code>setQuery</code> (<code>null</code> removes)</td>
+</tr>
+<tr>
+<td><code>ReplaceBody(find, replace, regex = false, phase)</code> · <code>SetBody(body, contentType?, phase)</code> · <code>SetJson(path, jsonValue, phase)</code></td>
+<td>body edits</td>
+</tr>
+<tr>
+<td><code>SetStatus(status)</code></td>
+<td><code>setStatus</code></td>
+</tr>
+<tr>
+<td><code>Delay(ms, phase = "request")</code> · <code>Delay(TimeSpan)</code></td>
+<td><code>delay</code></td>
+</tr>
+<tr>
+<td><code>FailWithStatus(status = 502)</code> · <code>Abort()</code> · <code>Hang()</code></td>
+<td><code>fail</code> with <code>status</code>, <code>abort</code>, <code>timeout</code></td>
+</tr>
+<tr>
+<td><code>Tag(label, color?)</code></td>
+<td><code>tag</code></td>
+</tr>
+<tr>
+<td><code>Do(new RuleAction { … })</code></td>
+<td>anything else</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>Phases.Response</code> for the phase argument: <code>.SetJson("$.price", "99", Phases.Response)</code>.</p>
+<h2 id="rules-from-the-environment">Rules from the environment<a class="headerlink" href="#rules-from-the-environment" title="Permanent link">#</a></h2>
+<p><code>MIDWAY_RULES</code> takes a JSON array of rules. They are added at the top as <code>config</code> rules on every start; whether one is enabled, and where it was dragged to in the UI, is remembered. An invalid rule is logged and skipped instead of stopping Midway.</p>
+<pre><code class="language-bash">MIDWAY_RULES='[{&quot;id&quot;:&quot;slow-search&quot;,&quot;when&quot;:&quot;GET /search&quot;,&quot;actions&quot;:[{&quot;type&quot;:&quot;delay&quot;,&quot;ms&quot;:2000}]}]'
+</code></pre>
+<p>Give config rules a fixed <code>id</code> so that this memory works across changes; otherwise they are numbered <code>config-1</code>, <code>config-2</code>, ….</p>
+<nav class="pager"><a href="filters.html"><small>Previous</small>Filter expressions</a><a class="next" href="breakpoints.html"><small>Next</small>Breakpoints</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

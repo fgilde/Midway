@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Midway.Server</AssemblyName>
+    <RootNamespace>Midway.Server</RootNamespace>
+    <!-- Also shipped as a dotnet tool: `dotnet tool install -g Midway` then `midway`. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>midway</ToolCommandName>
+    <PackageId>Midway</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>Midway — the developer debugging proxy. Sits between your services (or in front of your app as a forward proxy), records every request live in a browser UI, and lets you filter, pause, edit, mock, redirect, delay and fail traffic by rules.</Description>
+    <PackageTags>midway;proxy;debugging;http;fiddler;mock;aspire;devtools</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Midway.Client\Midway.Client.csproj" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="/" Condition="Exists('..\..\README.md')" />
+  </ItemGroup>
+
+  <!-- The UI is built for Release only; Debug and test builds stay fast and node-free
+       (run `npm run dev` in web/ while developing — it proxies /api to this server). -->
+  <Target Name="BuildSpa" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' AND '$(SkipSpa)' != 'true'">
+    <Exec Command="npm install" WorkingDirectory="../../web" />
+    <Exec Command="npm run build" WorkingDirectory="../../web" />
+    <ItemGroup>
+      <SpaFiles Include="../../web/dist/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SpaFiles)" DestinationFolder="wwwroot/%(RecursiveDir)" />
+  </Target>
+
+</Project>

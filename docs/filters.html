@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filter expressions · Midway</title>
+<meta name="description" content="Midway is a debugging proxy for developers: it records every request between your services and filters, pauses, edits, mocks, delays and fails them by rules.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" hreflang="de" href="de/filters.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="de/filters.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Using Midway</h4><ul><li><a href="listeners.html">Listeners</a></li><li><a href="filters.html" class="active">Filter expressions</a></li><li><a href="rules.html">Rules</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; forward proxy</a></li></ul><h4>Automation</h4><ul><li><a href="testing.html">Testing</a></li><li><a href="api.html">REST API &amp; events</a></li></ul><h4>Operation</h4><ul><li><a href="authentication.html">Sign-in</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="filter-expressions">Filter expressions<a class="headerlink" href="#filter-expressions" title="Permanent link">#</a></h1>
+<p>One small language for the filter bar, rule conditions (<code>when</code>), the REST API (<code>?filter=</code>) and the test client. If you can write a filter, you can write a rule and an assertion.</p>
+<pre><code class="language-text">POST /orders/** status&gt;=400 duration&gt;1s
+</code></pre>
+<p>reads as: <em>POST requests below <code>/orders/</code> that failed with a status of 400 or more and took longer than a second.</em></p>
+<h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>expression</th>
+<th>matches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /orders/**</code></td>
+<td>method POST, path matches the glob <code>/orders/**</code></td>
+</tr>
+<tr>
+<td><code>/health</code></td>
+<td>path contains <code>/health</code> (a bare path is a <code>path:</code> condition)</td>
+</tr>
+<tr>
+<td><code>status:4xx</code></td>
+<td>status 400–499</td>
+</tr>
+<tr>
+<td><code>status&gt;=500 or state:failed</code></td>
+<td>server errors and upstream failures</td>
+</tr>
+<tr>
+<td><code>duration&gt;250ms</code></td>
+<td>slower than 250 ms</td>
+</tr>
+<tr>
+<td><code>size&gt;10kb</code></td>
+<td>request body larger than 10 KB</td>
+</tr>
+<tr>
+<td><code>ressize&gt;=2mb</code></td>
+<td>response body of 2 MB or more</td>
+</tr>
+<tr>
+<td><code>h.X-Tenant:acme</code></td>
+<td>request header <code>X-Tenant</code> contains <code>acme</code></td>
+</tr>
+<tr>
+<td><code>rh.cache-control:no-store</code></td>
+<td>response header</td>
+</tr>
+<tr>
+<td><code>q.page=2</code></td>
+<td>query parameter <code>page</code> is exactly <code>2</code></td>
+</tr>
+<tr>
+<td><code>json.customer.name:"Ada L*"</code></td>
+<td>value in the JSON request body (glob, quoted because of the space)</td>
+</tr>
+<tr>
+<td><code>resjson.items[0].sku=A-1</code></td>
+<td>value in the JSON response body</td>
+</tr>
+<tr>
+<td><code>listener:api -path:/health</code></td>
+<td>from listener <code>api</code>, but not health checks</td>
+</tr>
+<tr>
+<td><code>(method:PUT or method:PATCH) host:*.internal</code></td>
+<td>grouping</td>
+</tr>
+<tr>
+<td><code>type:json</code></td>
+<td>response content type contains <code>json</code></td>
+</tr>
+<tr>
+<td><code>h.authorization:*</code></td>
+<td>the request has an <code>Authorization</code> header</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>free text: method, URL, header names and values, both bodies</td>
+</tr>
+<tr>
+<td><code>"connection refused"</code></td>
+<td>free text with a space</td>
+</tr>
+</tbody>
+</table>
+<h2 id="syntax">Syntax<a class="headerlink" href="#syntax" title="Permanent link">#</a></h2>
+<pre><code class="language-text">expr      := or
+or        := and ( (&quot;or&quot; | &quot;||&quot;) and )*
+and       := unary ( (&quot;and&quot; | &quot;&amp;&amp;&quot;)? unary )*      juxtaposition = and
+unary     := (&quot;not&quot; | &quot;!&quot; | &quot;-&quot;) unary | primary
+primary   := &quot;(&quot; expr &quot;)&quot; | condition | text
+condition := field op value
+text      := bare word or &quot;quoted string&quot;           free-text search
+shorthand := METHOD /path-glob                       &quot;POST /orders/**&quot; = method:POST path:/orders/**
+</code></pre>
+<ul>
+<li>Terms next to each other must <strong>all</strong> match: <code>a b</code> is <code>a and b</code>.</li>
+<li><code>and</code> binds tighter than <code>or</code>: <code>a b or c</code> is <code>(a and b) or c</code>.</li>
+<li><code>not x</code>, <code>!x</code> and <code>-x</code> negate.</li>
+<li>Put values with spaces in double quotes: <code>h.user-agent:"curl/8"</code>.</li>
+<li>An empty expression matches everything.</li>
+<li>A word that starts with <code>/</code> is a path condition: <code>/orders</code> = <code>path:/orders</code>.</li>
+<li>A method followed by a path is the route shorthand: <code>GET /prices/**</code>.</li>
+<li>An unknown field (<code>colour:red</code>) is searched as free text, and the parser returns a warning.</li>
+</ul>
+<h2 id="operators">Operators<a class="headerlink" href="#operators" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>operator</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:</code></td>
+<td><strong>matches</strong>: a glob when the value contains <code>*</code> or <code>?</code>; otherwise <em>contains</em> for text, <em>equals</em> for method, status, numbers, and keyword fields (<code>listener</code>, <code>kind</code>, <code>state</code>, <code>scheme</code>, <code>tag</code>, <code>trace</code>)</td>
+</tr>
+<tr>
+<td><code>=</code></td>
+<td>equals (case-insensitive; numbers compare as numbers)</td>
+</tr>
+<tr>
+<td><code>!=</code></td>
+<td>does not equal (for repeated headers: none of them equals)</td>
+</tr>
+<tr>
+<td><code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code></td>
+<td>compare numbers, durations, sizes, status; text compares alphabetically</td>
+</tr>
+<tr>
+<td><code>~</code></td>
+<td>regular expression (.NET syntax, case-insensitive)</td>
+</tr>
+<tr>
+<td><code>field:*</code></td>
+<td>the field is present and not empty</td>
+</tr>
+</tbody>
+</table>
+<p>Globs: <code>*</code> matches any run of characters (including <code>/</code>), <code>?</code> one character. <code>**</code> works like <code>*</code> and reads well in paths. A glob must match the whole value: <code>path:/orders/*</code> matches <code>/orders/1/items</code> but not <code>/api/orders/1</code>.</p>
+<p>Text matching with <code>:</code> is <em>contains</em>, so <code>q.page:2</code> also matches <code>page=12</code>. Use <code>=</code> when you mean exactly: <code>q.page=2</code>.</p>
+<p>A field with several values (repeated headers, tags) matches when any value matches.</p>
+<h2 id="value-formats">Value formats<a class="headerlink" href="#value-formats" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>type</th>
+<th>examples</th>
+<th>notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>status</td>
+<td><code>404</code>, <code>4xx</code>, <code>5xx</code></td>
+<td><code>status:4xx</code> = 400–499, <code>status&gt;4xx</code> = above 499</td>
+</tr>
+<tr>
+<td>duration</td>
+<td><code>250ms</code>, <code>1.5s</code>, <code>2m</code>, <code>300</code></td>
+<td>a bare number is milliseconds</td>
+</tr>
+<tr>
+<td>size</td>
+<td><code>512</code>, <code>10kb</code>, <code>2mb</code></td>
+<td>a bare number is bytes</td>
+</tr>
+<tr>
+<td>JSON path</td>
+<td><code>json.order.total</code>, <code>json.items[0].sku</code></td>
+<td>dots for properties, <code>[n]</code> for array items</td>
+</tr>
+</tbody>
+</table>
+<h2 id="fields">Fields<a class="headerlink" href="#fields" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>field</th>
+<th>aliases</th>
+<th>type</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>method</code></td>
+<td><code>m</code></td>
+<td>text</td>
+<td>request method</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td></td>
+<td>text</td>
+<td>upstream URL (after redirects by rules)</td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td></td>
+<td>text</td>
+<td>upstream host[:port]</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td><code>p</code></td>
+<td>text</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td></td>
+<td>text</td>
+<td>raw query string</td>
+</tr>
+<tr>
+<td><code>q.&lt;name&gt;</code></td>
+<td><code>query.&lt;name&gt;</code></td>
+<td>text</td>
+<td>query parameter</td>
+</tr>
+<tr>
+<td><code>h.&lt;name&gt;</code></td>
+<td><code>header.&lt;name&gt;</code>, <code>req.h.&lt;name&gt;</code></td>
+<td>text</td>
+<td>request header</td>
+</tr>
+<tr>
+<td><code>rh.&lt;name&gt;</code></td>
+<td><code>res.h.&lt;name&gt;</code>, <code>resheader.&lt;name&gt;</code></td>
+<td>text</td>
+<td>response header</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>s</code></td>
+<td>status</td>
+<td>response status</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td><code>req.body</code></td>
+<td>text</td>
+<td>request body text</td>
+</tr>
+<tr>
+<td><code>resbody</code></td>
+<td><code>res.body</code></td>
+<td>text</td>
+<td>response body text</td>
+</tr>
+<tr>
+<td><code>json.&lt;path&gt;</code></td>
+<td><code>req.json.&lt;path&gt;</code></td>
+<td>json</td>
+<td>value in the request JSON</td>
+</tr>
+<tr>
+<td><code>resjson.&lt;path&gt;</code></td>
+<td><code>res.json.&lt;path&gt;</code></td>
+<td>json</td>
+<td>value in the response JSON</td>
+</tr>
+<tr>
+<td><code>duration</code></td>
+<td><code>d</code>, <code>time</code></td>
+<td>duration</td>
+<td>total time</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>req.size</code></td>
+<td>size</td>
+<td>request body size</td>
+</tr>
+<tr>
+<td><code>ressize</code></td>
+<td><code>res.size</code></td>
+<td>size</td>
+<td>response body size</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>ct</code>, <code>res.type</code></td>
+<td>text</td>
+<td>response content type</td>
+</tr>
+<tr>
+<td><code>reqtype</code></td>
+<td><code>req.type</code></td>
+<td>text</td>
+<td>request content type</td>
+</tr>
+<tr>
+<td><code>listener</code></td>
+<td><code>l</code>, <code>route</code></td>
+<td>text</td>
+<td>listener id</td>
+</tr>
+<tr>
+<td><code>client</code></td>
+<td></td>
+<td>text</td>
+<td>client IP</td>
+</tr>
+<tr>
+<td><code>scheme</code></td>
+<td></td>
+<td>text</td>
+<td><code>http</code>, <code>https</code>, <code>ws</code>, <code>wss</code></td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td></td>
+<td>text</td>
+<td><code>http</code>, <code>websocket</code>, <code>tunnel</code></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td></td>
+<td>text</td>
+<td><code>pending</code>, <code>pausedRequest</code>, <code>pausedResponse</code>, <code>completed</code>, <code>mocked</code>, <code>failed</code>, <code>aborted</code></td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td></td>
+<td>text</td>
+<td>any tag set by a rule</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td></td>
+<td>text</td>
+<td>error message</td>
+</tr>
+<tr>
+<td><code>trace</code></td>
+<td></td>
+<td>text</td>
+<td>trace id (from the W3C <code>traceparent</code> header)</td>
+</tr>
+</tbody>
+</table>
+<p><code>GET /api/expressions/fields</code> returns the same list with descriptions and examples — the UI's builder and autocompletion use it.</p>
+<h2 id="in-rules-request-or-response">In rules: request or response?<a class="headerlink" href="#in-rules-request-or-response" title="Permanent link">#</a></h2>
+<p>A rule condition that only uses request fields is decided when the request arrives. As soon as it uses a response field — <code>status</code>, <code>rh.*</code>, <code>resbody</code>, <code>resjson.*</code>, <code>ressize</code>, <code>type</code> or <code>duration</code> — it can only be decided when the response is back, and its actions run in the response phase by default. See <a href="rules.html#phases">Rules</a>.</p>
+<h2 id="checking-an-expression">Checking an expression<a class="headerlink" href="#checking-an-expression" title="Permanent link">#</a></h2>
+<p>The UI underlines errors as you type. From code or scripts:</p>
+<pre><code class="language-bash">curl -s -X POST http://localhost:4180/api/expressions/parse \
+     -H &quot;Content-Type: application/json&quot; -d '{&quot;text&quot;:&quot;method:POST status&gt;=400&quot;}'
+</code></pre>
+<pre><code class="language-json">{ &quot;ok&quot;: true,
+  &quot;ast&quot;: { &quot;type&quot;: &quot;and&quot;, &quot;children&quot;: [
+    { &quot;type&quot;: &quot;cond&quot;, &quot;field&quot;: &quot;method&quot;, &quot;key&quot;: null, &quot;op&quot;: &quot;:&quot;,  &quot;value&quot;: &quot;POST&quot; },
+    { &quot;type&quot;: &quot;cond&quot;, &quot;field&quot;: &quot;status&quot;, &quot;key&quot;: null, &quot;op&quot;: &quot;&gt;=&quot;, &quot;value&quot;: &quot;400&quot; } ] },
+  &quot;normalized&quot;: &quot;method:POST status&gt;=400&quot;, &quot;error&quot;: null, &quot;warnings&quot;: [] }
+</code></pre>
+<p>On a syntax error <code>ok</code> is <code>false</code> and <code>error</code> carries <code>{message, position}</code>. In C#, <code>MidwayExpression.Parse(text)</code> in <code>Midway.Client</code> does the same without a server.</p>
+<nav class="pager"><a href="listeners.html"><small>Previous</small>Listeners</a><a class="next" href="rules.html"><small>Next</small>Rules</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>

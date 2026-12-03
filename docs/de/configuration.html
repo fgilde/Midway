@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konfiguration · Midway</title>
+<meta name="description" content="Midway ist ein Debugging-Proxy für Entwickler: zeichnet jede Anfrage zwischen Diensten auf, filtert, pausiert, ändert, mockt, verzögert und lässt sie scheitern.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="alternate" hreflang="en" href="../configuration.html">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../assets/favicon.svg" alt="">Midway</a>
+  <span class="spacer"></span>
+  <nav>
+    <a href="getting-started.html">Erste Schritte</a>
+    <a href="https://github.com/fgilde/Midway">GitHub</a>
+    <a class="lang" href="../configuration.html" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+<div class="layout">
+<aside class="sidebar">
+<h4>Start</h4><ul><li><a href="index.html">Überblick</a></li><li><a href="getting-started.html">Erste Schritte</a></li><li><a href="docker.html">Docker</a></li><li><a href="aspire.html">.NET Aspire</a></li></ul><h4>Midway benutzen</h4><ul><li><a href="listeners.html">Listener</a></li><li><a href="filters.html">Filterausdrücke</a></li><li><a href="rules.html">Regeln</a></li><li><a href="breakpoints.html">Breakpoints</a></li><li><a href="https.html">HTTPS &amp; Forward-Proxy</a></li></ul><h4>Automatisierung</h4><ul><li><a href="testing.html">Tests</a></li><li><a href="api.html">REST-API &amp; Events</a></li></ul><h4>Betrieb</h4><ul><li><a href="authentication.html">Anmeldung</a></li><li><a href="configuration.html" class="active">Konfiguration</a></li></ul>
+</aside>
+<main>
+<article class="content">
+<h1 id="konfiguration">Konfiguration<a class="headerlink" href="#konfiguration" title="Permanent link">#</a></h1>
+<p>Midway wird über die Kommandozeile, über Umgebungsvariablen und zur Laufzeit in der Oberfläche konfiguriert. Alles auf dieser Seite lässt sich auch aus einem Aspire-App-Host setzen (siehe <a href="aspire.html">.NET Aspire</a>).</p>
+<h2 id="kommandozeile">Kommandozeile<a class="headerlink" href="#kommandozeile" title="Permanent link">#</a></h2>
+<pre><code class="language-text">midway [options]
+midway hash-password &lt;password&gt;      print a hash for MIDWAY_USERS
+
+  --ui &lt;port&gt;                 port of the UI and API (default 4180, or ASPNETCORE_URLS)
+  --listen &lt;port&gt;=&lt;url&gt;       reverse proxy: everything sent to &lt;port&gt; goes to &lt;url&gt; (repeatable)
+  --forward &lt;port&gt;            forward proxy (set it as HTTP(S)_PROXY)
+  --capture &lt;port&gt;            request bin: answers every request itself with 200
+  --data &lt;dir&gt;                data directory (rules, listeners, settings, CA)
+  --help
+</code></pre>
+<pre><code class="language-bash">midway --listen 9001=http://localhost:5123 --listen 9002=https://payments.internal --forward 8888 --capture 9100
+</code></pre>
+<ul>
+<li>Listener von der Kommandozeile heißen <code>listen-&lt;port&gt;</code>, <code>forward-&lt;port&gt;</code>, <code>capture-&lt;port&gt;</code> (in Filtern: <code>listener:listen-9001</code>). Sie werden bei jedem Start neu angelegt und nicht gespeichert.</li>
+<li><code>--ui &lt;port&gt;</code> bindet die Oberfläche nur an <code>http://localhost:&lt;port&gt;</code>. Um auf allen Schnittstellen zu lauschen, nimm stattdessen <code>ASPNETCORE_URLS=http://0.0.0.0:4180</code> (so macht es das Docker-Image auf Port 8080).</li>
+<li>Allgemeine ASP.NET-Core-Host-Optionen der Form <code>--name=wert</code> (z. B. <code>--environment=Development</code>) werden durchgereicht.</li>
+<li>Als Tool installiert (<code>dotnet tool install -g Midway</code>) heißt der Befehl <code>midway</code>; aus dem Quellcode <code>dotnet run -c Release --project src/Midway.Server -- &lt;optionen&gt;</code>; in Docker hängst du die Optionen hinter den Image-Namen.</li>
+</ul>
+<h2 id="umgebungsvariablen">Umgebungsvariablen<a class="headerlink" href="#umgebungsvariablen" title="Permanent link">#</a></h2>
+<h3 id="allgemein">Allgemein<a class="headerlink" href="#allgemein" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Bedeutung</th>
+<th>Standard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ASPNETCORE_URLS</code></td>
+<td>wo Oberfläche und API lauschen</td>
+<td><code>http://localhost:4180</code>; Image: <code>http://0.0.0.0:8080</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_DATA</code></td>
+<td>Datenverzeichnis: <code>rules.json</code>, <code>listeners.json</code>, <code>settings.json</code>, <code>ca/</code>, <code>keys/</code></td>
+<td>Image: <code>/data</code>; sonst <code>%LOCALAPPDATA%\Midway</code>, <code>~/Library/Application Support/Midway</code>, <code>~/.local/share/Midway</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_TITLE</code></td>
+<td>Titel in der Kopfzeile der Oberfläche</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_RULES</code></td>
+<td>JSON-Array von <a href="rules.html">Regeln</a>, bei jedem Start als <code>config</code>-Regeln angelegt</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>MIDWAY_DASHBOARD_URL</code></td>
+<td>Basis-URL des Aspire-Dashboards; Trace-IDs in der Oberfläche verlinken auf <code>&lt;url&gt;/traces/detail/&lt;traceId&gt;</code></td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>ASPNETCORE_FORWARDEDHEADERS_ENABLED</code></td>
+<td><code>true</code> hinter einem Reverse-Proxy, der TLS terminiert</td>
+<td><code>false</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>--data</code> auf der Kommandozeile hat Vorrang vor <code>MIDWAY_DATA</code>.</p>
+<h3 id="listener">Listener<a class="headerlink" href="#listener" title="Permanent link">#</a></h3>
+<p><code>Midway__Routes__&lt;name&gt;__&lt;einstellung&gt;</code> – eine Gruppe pro Listener; <code>&lt;name&gt;</code> wird sein Name und seine ID.</p>
+<table>
+<thead>
+<tr>
+<th>Einstellung</th>
+<th>Bedeutung</th>
+<th>Standard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Target</code></td>
+<td>Reverse: Basis-URL, an die weitergeleitet wird</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>Port</code></td>
+<td>Port, <code>0</code> = beliebiger freier</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>Mode</code></td>
+<td><code>reverse</code>, <code>forward</code>, <code>capture</code></td>
+<td><code>reverse</code></td>
+</tr>
+<tr>
+<td><code>Bind</code></td>
+<td><code>0.0.0.0</code>, <code>localhost</code> oder eine IP</td>
+<td><code>0.0.0.0</code></td>
+</tr>
+<tr>
+<td><code>DecryptHttps</code></td>
+<td>Forward: HTTPS mit Midways CA entschlüsseln</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Response__Status</code> / <code>Response__ContentType</code> / <code>Response__Body</code></td>
+<td>Capture: die Antwort</td>
+<td><code>200</code> / <code>application/json</code> / <code>{"ok":true}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Beispiel: <code>Midway__Routes__api__Target=http://localhost:5123</code>, <code>Midway__Routes__api__Port=9001</code>. Mehr unter <a href="listeners.html">Listener</a>.</p>
+<h3 id="einstellungen">Einstellungen<a class="headerlink" href="#einstellungen" title="Permanent link">#</a></h3>
+<p><code>Midway__Settings__&lt;Name&gt;</code> belegt eine Einstellung beim Start vor – über den gespeicherten, ohne sie zu speichern.</p>
+<table>
+<thead>
+<tr>
+<th>Einstellung</th>
+<th>Bedeutung</th>
+<th>Standard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MaxExchanges</code></td>
+<td>im Speicher gehaltene Austausche; die ältesten fallen zuerst weg (10 – 1 000 000)</td>
+<td><code>5000</code></td>
+</tr>
+<tr>
+<td><code>MaxBodyBytes</code></td>
+<td>Bytes jedes Bodys, die <strong>gespeichert</strong> werden – weitergeleitet werden Bodys immer vollständig (1 KB – 512 MB)</td>
+<td><code>2097152</code> (2 MB)</td>
+</tr>
+<tr>
+<td><code>BreakAll</code></td>
+<td>jeden Request anhalten</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>BreakpointTimeoutSeconds</code></td>
+<td>ein angehaltener Austausch geht danach unverändert weiter; <code>0</code> = nie (max. 24 h)</td>
+<td><code>120</code></td>
+</tr>
+<tr>
+<td><code>IgnoreUpstreamCertificateErrors</code></td>
+<td>jedes Zertifikat von upstream akzeptieren (Entwicklungszertifikate)</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Recording</code></td>
+<td>Austausche speichern; <code>false</code> proxyt weiter und wendet Regeln an</td>
+<td><code>true</code></td>
+</tr>
+</tbody>
+</table>
+<p>Dieselben Einstellungen lassen sich in der Oberfläche (Zahnrad, nur für Admins) und über <code>GET</code>/<code>PUT /api/settings</code> ändern, dort in camelCase: <code>maxExchanges</code>, <code>maxBodyBytes</code>, <code>breakAll</code>, <code>breakpointTimeoutSeconds</code>, <code>ignoreUpstreamCertificateErrors</code>, <code>recording</code>.</p>
+<h3 id="anmeldung">Anmeldung<a class="headerlink" href="#anmeldung" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Bedeutung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MIDWAY_USER</code>, <code>MIDWAY_PASSWORD</code></td>
+<td>ein <code>admin</code>-Konto</td>
+</tr>
+<tr>
+<td><code>MIDWAY_USERS</code></td>
+<td><code>name:rolle:geheimnis;…</code> – Geheimnis im Klartext oder <code>pbkdf2$…</code> aus <code>midway hash-password</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_API_KEY</code></td>
+<td>Key für die Automatisierung: Header <code>X-Midway-Key</code> oder <code>?key=</code>, wirkt als <code>admin</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_AUTHORITY</code>, <code>MIDWAY_OIDC_CLIENT_ID</code>, <code>MIDWAY_OIDC_CLIENT_SECRET</code></td>
+<td>OpenID-Connect-Provider</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_SCOPES</code></td>
+<td>Standard <code>openid profile email</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_LABEL</code></td>
+<td>Button-Text, Standard <code>Sign in with SSO</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_CALLBACK_PATH</code></td>
+<td>Standard <code>/signin-oidc</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_REQUIRE_HTTPS</code></td>
+<td><code>false</code> für einen Provider über einfaches http</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_ADMINS</code>, <code>MIDWAY_OIDC_EDITORS</code>, <code>MIDWAY_OIDC_VIEWERS</code></td>
+<td>Gruppen, Rollen oder E-Mails pro Rolle</td>
+</tr>
+<tr>
+<td><code>MIDWAY_OIDC_DEFAULT_ROLE</code></td>
+<td><code>viewer</code> (Standard), <code>editor</code>, <code>admin</code>, <code>none</code></td>
+</tr>
+<tr>
+<td><code>MIDWAY_REQUIRE_AUTH</code></td>
+<td><code>true</code>: ohne Anmeldemethode nicht starten</td>
+</tr>
+</tbody>
+</table>
+<p>Mit Beispielen erklärt unter <a href="authentication.html">Anmeldung</a>.</p>
+<h3 id="opentelemetry">OpenTelemetry<a class="headerlink" href="#opentelemetry" title="Permanent link">#</a></h3>
+<p>Ist <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> gesetzt, exportiert Midway seine eigenen Traces – einen Span pro proxiertem Austausch plus den ausgehenden HTTP-Aufruf – per OTLP. Es gelten die üblichen <code>OTEL_*</code>-Variablen (<code>OTEL_SERVICE_NAME</code> ist standardmäßig <code>midway</code>). Außerdem liest Midway den W3C-Header <code>traceparent</code> jedes Requests, zeigt dessen Trace-ID an und macht sie filterbar (<code>trace:&lt;id&gt;</code>).</p>
+<h2 id="was-wo-gespeichert-wird">Was wo gespeichert wird<a class="headerlink" href="#was-wo-gespeichert-wird" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>was</th>
+<th>gespeichert</th>
+<th>wo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>in Oberfläche/API angelegte Regeln</td>
+<td>ja</td>
+<td><code>rules.json</code></td>
+</tr>
+<tr>
+<td>Config-Regeln (<code>MIDWAY_RULES</code>, App-Host)</td>
+<td>nur ob aktiv und ihre Position</td>
+<td><code>rules.json</code></td>
+</tr>
+<tr>
+<td>in Oberfläche/API angelegte Listener</td>
+<td>ja</td>
+<td><code>listeners.json</code></td>
+</tr>
+<tr>
+<td>Config-Listener (Kommandozeile, Umgebung, App-Host)</td>
+<td>nein</td>
+<td>–</td>
+</tr>
+<tr>
+<td>Einstellungen</td>
+<td>ja (Vorbelegungen aus <code>Midway__Settings__*</code> nicht)</td>
+<td><code>settings.json</code></td>
+</tr>
+<tr>
+<td>Zertifizierungsstelle</td>
+<td>ja</td>
+<td><code>ca/</code></td>
+</tr>
+<tr>
+<td>Schlüssel für Anmeldesitzungen</td>
+<td>ja</td>
+<td><code>keys/</code></td>
+</tr>
+<tr>
+<td>aufgezeichnete Austausche</td>
+<td>nein – nur im Speicher; als HAR exportieren</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<nav class="pager"><a href="authentication.html"><small>Zurück</small>Anmeldung</a></nav>
+<footer>Midway · MIT · <a href="https://github.com/fgilde/Midway">github.com/fgilde/Midway</a></footer>
+</article>
+</main>
+</div>
+</body>
+</html>
