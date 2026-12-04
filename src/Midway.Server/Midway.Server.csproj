@@ -30,14 +30,20 @@
   </ItemGroup>
 
   <!-- The UI is built for Release only; Debug and test builds stay fast and node-free
-       (run `npm run dev` in web/ while developing — it proxies /api to this server). -->
-  <Target Name="BuildSpa" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' AND '$(SkipSpa)' != 'true'">
+       (run `npm run dev` in web/ while developing — it proxies /api to this server).
+       It runs before BeforeBuild, not after Build: the static web assets are resolved from
+       @(Content) during the build, and in a fresh clone wwwroot is empty when the project is
+       evaluated. So the copied files are added as Content here, or the first build has no UI. -->
+  <Target Name="BuildSpa" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release' AND '$(SkipSpa)' != 'true'">
     <Exec Command="npm install" WorkingDirectory="../../web" />
     <Exec Command="npm run build" WorkingDirectory="../../web" />
     <ItemGroup>
       <SpaFiles Include="../../web/dist/**/*" />
     </ItemGroup>
     <Copy SourceFiles="@(SpaFiles)" DestinationFolder="wwwroot/%(RecursiveDir)" />
+    <ItemGroup>
+      <Content Include="wwwroot/**/*" Exclude="@(Content)" />
+    </ItemGroup>
   </Target>
 
 </Project>

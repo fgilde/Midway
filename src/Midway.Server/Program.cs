@@ -83,6 +83,9 @@ void Route(string name, string port, string mode, string? target)
 // ---- host ---------------------------------------------------------------------------------
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [.. hostArgs], ContentRootPath = AppContext.BaseDirectory });
 builder.Configuration.AddInMemoryCollection(cli);
+// `dotnet run -c Release` serves the UI from the project's wwwroot through the static web assets
+// manifest, which ASP.NET Core only loads in Development. Published builds have no manifest: no-op.
+if (!builder.Environment.IsDevelopment()) builder.WebHost.UseStaticWebAssets();
 if (uiPort is not null) builder.WebHost.UseUrls($"http://localhost:{uiPort}");
 else if (string.IsNullOrEmpty(builder.Configuration["ASPNETCORE_URLS"]) && string.IsNullOrEmpty(builder.Configuration["urls"]))
     builder.WebHost.UseUrls("http://localhost:4180");
@@ -151,8 +154,10 @@ app.MapFallback(async ctx =>
         return;
     }
 
-    var index = Path.Combine(app.Environment.WebRootPath ?? "", "index.html");
-    if (File.Exists(index))
+    // Through the file provider, not WebRootPath: under `dotnet run` the UI comes from the static
+    // web assets manifest and is not in the output folder.
+    var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+    if (index.Exists)
     {
         ctx.Response.ContentType = "text/html; charset=utf-8";
         await ctx.Response.SendFileAsync(index);
