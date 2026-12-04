@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://fgilde.github.io/QuickRun/quickrun.schema.json
+name: Midway
+description: "The Midway debugging proxy with its UI. A capture listener on port 9001 answers every request with 200, so anything sent to http://localhost:9001 shows up live in the UI."
+icon: https://raw.githubusercontent.com/fgilde/Midway/main/assets/icon.png
+docs: https://fgilde.github.io/Midway/
+repository: https://github.com/fgilde/Midway
+
+requires:
+  - tool: dotnet
+    version: ">=10.0"
+    install: https://dotnet.microsoft.com/download
+  - tool: node
+    version: ">=22.12"
+    install: https://nodejs.org
+
+setup:
+  - run: dotnet restore src/Midway.Server
+
+tasks:
+  - name: midway
+    # -c Release is required: only there the BuildSpa target of the csproj builds web/ into
+    # wwwroot. A Debug build has no UI and "/" answers 404.
+    run: dotnet run -c Release --project src/Midway.Server -- --ui 4180 --capture 9001
+    readyWhen: {http: "http://localhost:4180/"}
+    open: http://localhost:4180
