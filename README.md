@@ -1,6 +1,10 @@
+<img src="https://raw.githubusercontent.com/fgilde/Midway/main/assets/icon.png" alt="" width="96" align="right">
+
 # Midway
 
 **The developer debugging proxy.** Like Fiddler, but simpler — built to sit between the services of a .NET Aspire app, run on its own in Docker, or drive your integration tests.
+
+[![QuickRun](https://quickrun.org/badge.svg)](https://quickrun.org/run?repo=fgilde/Midway)
 
 ![Midway: live traffic and an exchange in detail](https://raw.githubusercontent.com/fgilde/Midway/main/docs/assets/screenshot.png)
 

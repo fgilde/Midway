@@ -9,9 +9,7 @@ import { Menu, Seg } from "./ui";
 
 export function Logo() {
   return (
-    <div className="logo" aria-hidden>
-      <svg width="18" height="18" viewBox="0 0 32 32"><path d="M4 16h6l4-8 5 16 4-8h5" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </div>
+    <img className="logo" src="./icon.png" alt="" aria-hidden />
   );
 }
 

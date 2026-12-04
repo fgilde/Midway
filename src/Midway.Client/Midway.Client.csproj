@@ -8,10 +8,12 @@
     <Description>Client, models and expression language for Midway, the developer debugging proxy: read recorded traffic, wait for and assert on requests in integration tests, add mocks, delays, failures and breakpoints from code.</Description>
     <PackageTags>midway;proxy;debugging;http;testing;aspire;mock;fiddler</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Midway.Server" />
     <InternalsVisibleTo Include="Midway.Tests" />
   </ItemGroup>

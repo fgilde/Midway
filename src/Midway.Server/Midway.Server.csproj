@@ -12,6 +12,7 @@
     <Description>Midway — the developer debugging proxy. Sits between your services (or in front of your app as a forward proxy), records every request live in a browser UI, and lets you filter, pause, edit, mock, redirect, delay and fail traffic by rules.</Description>
     <PackageTags>midway;proxy;debugging;http;fiddler;mock;aspire;devtools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Midway.Client\Midway.Client.csproj" />
     <None Include="..\..\README.md" Pack="true" PackagePath="/" Condition="Exists('..\..\README.md')" />
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <!-- The UI is built for Release only; Debug and test builds stay fast and node-free
