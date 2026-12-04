@@ -4,7 +4,7 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageId>Midway.Client</PackageId>
+    <PackageId>Midway.Sdk</PackageId>
     <Description>Client, models and expression language for Midway, the developer debugging proxy: read recorded traffic, wait for and assert on requests in integration tests, add mocks, delays, failures and breakpoints from code.</Description>
     <PackageTags>midway;proxy;debugging;http;testing;aspire;mock;fiddler</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -49,7 +49,7 @@ builder.AddProject<Projects.Web>("web")
 ### Tests
 
 ```bash
-dotnet add package Midway.Client
+dotnet add package Midway.Sdk
 ```
 
 ```csharp
