@@ -58,7 +58,7 @@ builder.AddProject&lt;Projects.Web&gt;(&quot;web&quot;)
        .WithProxiedReference(api);   // web -&gt; Midway -&gt; api
 </code></pre>
 <p>Mehr unter <a href="aspire.html">.NET Aspire</a>.</p>
-<p><strong>Tests</strong> – <code>dotnet add package Midway.Sdk</code>:</p>
+<p><strong>Tests</strong> – <code>dotnet add package MidwayProxy.Client</code>:</p>
 <pre><code class="language-csharp">using var midway = new MidwayClient(new Uri(&quot;http://localhost:4180&quot;));
 await using (await midway.FailAsync(&quot;GET /prices/**&quot;, 503))
 {

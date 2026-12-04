@@ -1,6 +1,6 @@
 name: Release packages
 
-# On a v* tag: Midway.Sdk (the Midway.Client test API) and the `midway` dotnet tool to nuget.org, attached to a
+# On a v* tag: MidwayProxy.Client (the Midway.Client test API) and the `midway` dotnet tool to nuget.org, attached to a
 # GitHub release as well.
 #
 # Publishing uses NuGet Trusted Publishing (OIDC), no API key is stored. One-time setup on

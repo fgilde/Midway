@@ -1,6 +1,6 @@
-# Midway.Sdk
+# MidwayProxy.Client
 
-The NuGet package `Midway.Sdk`; its namespace is `Midway.Client`.
+The NuGet package `MidwayProxy.Client`; its namespace is `Midway.Client`.
 
 Client, models and expression language for [Midway](https://fgilde.github.io/Midway/), the developer
 debugging proxy. Use it to read recorded traffic, wait for and assert on requests in integration
