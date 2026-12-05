@@ -30,6 +30,30 @@ public class ProxyTests
     }
 
     [Fact]
+    public async Task CaptureListenerAnswersOnTheUiPortWithoutSignIn()
+    {
+        // an API key turns sign-in on: /api needs it, the capture path does not
+        await using var app = new MidwayApp(new()
+        {
+            ["MIDWAY_API_KEY"] = "k3y",
+            ["Midway__Routes__hooks__Mode"] = "capture",
+            ["Midway__Routes__hooks__Port"] = "0",
+            ["Midway__Routes__hooks__Bind"] = "127.0.0.1",
+        });
+
+        var response = await app.Http.PostAsync("/capture/hooks/webhooks?x=1", new StringContent("{\"hello\":\"world\"}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Http.PostAsync("/capture/nothing/x", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Http.GetAsync("/api/exchanges")).StatusCode);
+
+        using var keyed = app.CreateHttp();
+        keyed.DefaultRequestHeaders.Add("X-Midway-Key", "k3y");
+        var exchange = await new MidwayClient(keyed).WaitForExchangeAsync("listener:hooks POST", Wait);
+        Assert.Equal("{\"hello\":\"world\"}", exchange.Request!.Body!.Text);
+        Assert.Equal("?x=1", exchange.Query);
+    }
+
+    [Fact]
     public async Task RulesMockRewriteAndFail()
     {
         await using var app = new MidwayApp();

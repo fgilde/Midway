@@ -67,6 +67,7 @@
   &quot;response&quot;: { &quot;status&quot;: 202, &quot;contentType&quot;: &quot;text/plain&quot;, &quot;body&quot;: &quot;accepted&quot;, &quot;headers&quot;: [[&quot;X-Hook&quot;,&quot;1&quot;]] } }
 </code></pre>
 <p>Rules apply to capture listeners too, so you can make the "webhook receiver" slow or fail.</p>
+<p>A running capture listener also answers on the UI's port under <code>/capture/&lt;name&gt;/…</code> — <code>https://midway.example.com/capture/hooks/github</code> lands in <code>hooks</code> — and, like its own port, without sign-in. Use it where only one port is published: Azure Container Apps, Kubernetes ingress, a reverse proxy in front of Midway. Everything else of the UI's port stays behind the sign-in.</p>
 <h2 id="creating-listeners">Creating listeners<a class="headerlink" href="#creating-listeners" title="Permanent link">#</a></h2>
 <table>
 <thead>

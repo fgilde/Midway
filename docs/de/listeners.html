@@ -67,6 +67,7 @@
   &quot;response&quot;: { &quot;status&quot;: 202, &quot;contentType&quot;: &quot;text/plain&quot;, &quot;body&quot;: &quot;accepted&quot;, &quot;headers&quot;: [[&quot;X-Hook&quot;,&quot;1&quot;]] } }
 </code></pre>
 <p>Regeln gelten auch für Capture-Listener – so kannst du den „Webhook-Empfänger“ langsam machen oder scheitern lassen.</p>
+<p>Ein laufender Capture-Listener antwortet zusätzlich auf dem Port der UI unter <code>/capture/&lt;name&gt;/…</code> – <code>https://midway.example.com/capture/hooks/github</code> landet in <code>hooks</code> – und wie auf seinem eigenen Port ohne Anmeldung. Das hilft, wo nur ein Port veröffentlicht ist: Azure Container Apps, Kubernetes-Ingress, ein Reverse Proxy vor Midway. Alles andere auf dem Port der UI bleibt hinter der Anmeldung.</p>
 <h2 id="listener-anlegen">Listener anlegen<a class="headerlink" href="#listener-anlegen" title="Permanent link">#</a></h2>
 <table>
 <thead>

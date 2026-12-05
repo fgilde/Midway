@@ -145,6 +145,20 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.MapMidwayApi();
+// A capture listener also answers on the UI's port under /capture/<name>/…, without sign-in like its own port: where only one port is
+// published (Azure Container Apps, a reverse proxy in front of Midway) webhooks reach the request bin over the public address.
+app.Map("/capture/{name}/{**rest}", async (HttpContext ctx, string name, ListenerManager listeners, ProxyEngine engine) =>
+{
+    var capture = listeners.All.FirstOrDefault(l => l.Mode == Midway.Client.ListenerModes.Capture && l.Running && (l.Name == name || l.Id == name));
+    if (capture is null)
+    {
+        ctx.Response.StatusCode = 404;
+        await ctx.Response.WriteAsJsonAsync(new { error = $"no running capture listener called '{name}'" });
+        return;
+    }
+
+    await engine.HandleAsync(ctx, new ListenerRuntime(capture));
+});
 app.MapFallback(async ctx =>
 {
     if (ctx.Request.Path.StartsWithSegments("/api"))
